@@ -1,0 +1,17 @@
+{
+  "name": "wrl-component-explorer",
+  "version": "0.1.0",
+  "description": "Cortona3D WRL component extraction and measurement",
+  "private": true,
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0"
+  }
+}

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WRL Component Explorer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">W</span>
+      <div>
+        <strong>WRL Component Explorer</strong>
+        <small>Desktop Edition 0.1</small>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button id="openFile">Open WRL File</button>
+      <button id="resetView">Reset View</button>
+      <button id="loadTestObj">Load Test OBJ</button>
+      <button id="loadSharedGeometry">Load Shared Geometry</button>
+      <span id="fileStatus">No source loaded</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="panel left-panel">
+      <div class="panel-heading">SOURCE & COMPONENTS</div>
+      <div id="sourceInfo" class="source-info">
+        No WRL file selected
+      </div>
+      <div class="panel-heading component-heading">COMPONENT HIERARCHY</div>
+      <div id="componentTree" class="component-tree">
+        <div class="empty-message">Open a WRL file to begin</div>
+      </div>
+    </aside>
+
+    <section class="viewport-panel">
+      <div class="viewport-heading">
+        <span>3D VIEWPORT</span>
+        <span id="viewportStatus">Waiting for model</span>
+      </div>
+      <div id="viewport"></div>
+      <div class="viewport-footer">
+        <span>Left drag: rotate</span>
+        <span>Scroll: zoom</span>
+        <span>Right drag: pan</span>
+      </div>
+    </section>
+
+    <aside class="panel right-panel">
+      <div class="panel-heading">COMPONENT PROPERTIES</div>
+      <div id="properties" class="properties">
+        <div class="empty-message">Select a component</div>
+      </div>
+      <div class="panel-heading measurement-heading">MEASUREMENTS</div>
+      <div id="measurements" class="properties">
+        <div class="empty-message">No component selected</div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../node_modules/three/build/three.module.js",
+      "three/addons/": "../node_modules/three/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

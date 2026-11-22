@@ -1,0 +1,167 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #15191f;
+  color: #dce3eb;
+  font-family: "Segoe UI", sans-serif;
+  font-size: 13px;
+  overflow: hidden;
+}
+
+.topbar {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  background: #202731;
+  border-bottom: 1px solid #394451;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-icon {
+  background: #2675bb;
+  padding: 9px 13px;
+  border-radius: 5px;
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.brand strong,
+.brand small {
+  display: block;
+}
+
+.brand strong {
+  font-size: 15px;
+}
+
+.brand small {
+  color: #8997a7;
+  margin-top: 3px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+button {
+  background: #286da8;
+  color: white;
+  border: 1px solid #438bc9;
+  border-radius: 4px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #3586c7;
+}
+
+#fileStatus,
+.viewport-heading span:last-child {
+  color: #91a2b4;
+  margin-left: 8px;
+}
+
+.workspace {
+  height: calc(100vh - 64px);
+  display: grid;
+  grid-template-columns: 255px minmax(300px, 1fr) 270px;
+}
+
+.panel {
+  background: #1c232c;
+  overflow: auto;
+}
+
+.left-panel {
+  border-right: 1px solid #394451;
+}
+
+.right-panel {
+  border-left: 1px solid #394451;
+}
+
+.panel-heading {
+  padding: 15px 13px;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  color: #8fa3b8;
+  border-bottom: 1px solid #303b48;
+}
+
+.source-info,
+.properties {
+  padding: 14px;
+  color: #c0ccd8;
+  overflow-wrap: anywhere;
+}
+
+.component-heading,
+.measurement-heading {
+  margin-top: 10px;
+}
+
+.component-tree {
+  padding: 10px;
+}
+
+.empty-message {
+  color: #778797;
+  padding: 10px 3px;
+}
+
+.viewport-panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #151a21;
+}
+
+.viewport-heading {
+  height: 42px;
+  padding: 13px 15px;
+  display: flex;
+  justify-content: space-between;
+  color: #9aabba;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  border-bottom: 1px solid #303b48;
+}
+
+#viewport {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+#viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.viewport-footer {
+  height: 30px;
+  display: flex;
+  justify-content: center;
+  gap: 25px;
+  align-items: center;
+  color: #718294;
+  font-size: 11px;
+  border-top: 1px solid #303b48;
+}

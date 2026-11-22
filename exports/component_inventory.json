@@ -1,0 +1,1666 @@
+[
+  {
+    "def": "TOPIC_0000000009_xml_1",
+    "name": "TOPIC_0000000009.xml",
+    "parent": null,
+    "translation": null,
+    "rotation": [
+      -0.57735,
+      0.57735,
+      0.57735,
+      2.09439
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 1.0,
+    "geometry_type": null,
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "TOPIC_0000000009_(Base_Engine_-_Overview)_2",
+    "name": "TOPIC_0000000009 (Base Engine - Overview)",
+    "parent": "TOPIC_0000000009_xml_1",
+    "translation": null,
+    "rotation": [
+      -1.17739e-13,
+      -3.02493e-06,
+      -1.0,
+      3.14159
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 1.0,
+    "geometry_type": null,
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "_09604_3",
+    "name": "009604",
+    "parent": "TOPIC_0000000009_(Base_Engine_-_Overview)_2",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 1.0,
+    "geometry_type": null,
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012549_(OIL_PAN_B58TUE_RWD)_4",
+    "name": "EI-0000012549 (OIL PAN B58TUE RWD)",
+    "parent": "_09604_3",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": "INLINE",
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "GRA-1000-002820___Oil_Level_Sensor___5",
+    "name": "GRA-1000-002820 [ Oil Level Sensor ]",
+    "parent": "_09604_3",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": "INLINE",
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-015010___Bolt___6",
+    "name": "GRA-0000-015010 [ Bolt ]",
+    "parent": "_09604_3",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "DEF",
+    "geometry_reference": null,
+    "geometry_def": "_DD9DC3_4",
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A84-015020___Oil_Sump_Pan___7",
+    "name": "GRA-1A84-015020 [ Oil Sump Pan ]",
+    "parent": "_09604_3",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-004940___Liquid_Sealant___8",
+    "name": "GRA-0000-004940 [ Liquid Sealant ]",
+    "parent": "_09604_3",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011690___Bolt___9",
+    "name": "GRA-0000-011690 [ Bolt ]",
+    "parent": "_09604_3",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011680___Bolt___a",
+    "name": "GRA-0000-011680 [ Bolt ]",
+    "parent": "_09604_3",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011720___Screw_Plug___b",
+    "name": "GRA-0000-011720 [ Screw Plug ]",
+    "parent": "_09604_3",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011580___Sealing_Washer___c",
+    "name": "GRA-0000-011580 [ Sealing Washer ]",
+    "parent": "_09604_3",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011610___Gasket___d",
+    "name": "GRA-0000-011610 [ Gasket ]",
+    "parent": "_09604_3",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011590___Stud_Bolt___e",
+    "name": "GRA-0000-011590 [ Stud Bolt ]",
+    "parent": "_09604_3",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011620___Nut___f",
+    "name": "GRA-0000-011620 [ Nut ]",
+    "parent": "_09604_3",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011710___Blind_Plug___10",
+    "name": "GRA-0000-011710 [ Blind Plug ]",
+    "parent": "_09604_3",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012551_(CYLINDER_HEAD_B58_TUE1_ZIK)_(6)_11",
+    "name": "EI-0000012551 (CYLINDER HEAD B58 TUE1 ZIK) (6)",
+    "parent": "_09604_3",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "DEF",
+    "geometry_reference": null,
+    "geometry_def": "_DD9DC3_10",
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012551_(CYLINDER_HEAD_B58_TUE1_ZIK)_(7)_12",
+    "name": "EI-0000012551 (CYLINDER HEAD B58 TUE1 ZIK) (7)",
+    "parent": "_09604_3",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_10",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012584_(AS-LOW_PRESSURE_FUEL_SYSTEM)_(3)_13",
+    "name": "EI-0000012584 (AS-LOW PRESSURE FUEL SYSTEM) (3)",
+    "parent": "_09604_3",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": null,
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-3D11-013630___Low_Pressure_Inlet_Pipe___(3)_14",
+    "name": "GRA-3D11-013630 [ Low Pressure Inlet Pipe ] (3)",
+    "parent": "EI-0000012584_(AS-LOW_PRESSURE_FUEL_SYSTEM)_(3)_13",
+    "translation": null,
+    "rotation": null,
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 1.0,
+    "geometry_type": "DEF",
+    "geometry_reference": null,
+    "geometry_def": "_DD9DC3_13",
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "GRA-3D11-013640___Inlet_Pipe_Damper___(3)_15",
+    "name": "GRA-3D11-013640 [ Inlet Pipe Damper ] (3)",
+    "parent": "EI-0000012584_(AS-LOW_PRESSURE_FUEL_SYSTEM)_(3)_13",
+    "translation": null,
+    "rotation": null,
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 1.0,
+    "geometry_type": "DEF",
+    "geometry_reference": null,
+    "geometry_def": "_DD9DC3_15",
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "_09601_16",
+    "name": "009601",
+    "parent": "TOPIC_0000000009_(Base_Engine_-_Overview)_2",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 1.0,
+    "geometry_type": null,
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012552_(COVER_PLATE_BX8_LONGITUDINAL_TUE1)_17",
+    "name": "EI-0000012552 (COVER PLATE BX8 LONGITUDINAL TUE1)",
+    "parent": "_09601_16",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": "INLINE",
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012553_(CRANK_CASE_HOUSING_B58_TUE1_KPL)_18",
+    "name": "EI-0000012553 (CRANK CASE HOUSING B58 TUE1 KPL)",
+    "parent": "_09601_16",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": "INLINE",
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012528_(KNOCK_SENSOR_WITH_MINITIMER_POSITION_2)_19",
+    "name": "EI-0000012528 (KNOCK SENSOR WITH MINITIMER POSITION 2)",
+    "parent": "_09601_16",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": "INLINE",
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A81-005640___Oil_Pressure_Sensor___1a",
+    "name": "GRA-1A81-005640 [ Oil Pressure Sensor ]",
+    "parent": "_09601_16",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": "INLINE",
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A81-002840___Temperature_Sensor___1b",
+    "name": "GRA-1A81-002840 [ Temperature Sensor ]",
+    "parent": "_09601_16",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": "INLINE",
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012529_1c",
+    "name": "EI-0000012529",
+    "parent": "_09601_16",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": "INLINE",
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A81-014930___FRT_Crankshaft_Seal___1d",
+    "name": "GRA-1A81-014930 [ FRT Crankshaft Seal ]",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A81-014950___Ping_Sensor___1e",
+    "name": "GRA-1A81-014950 [ Ping Sensor ]",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A81-014960___Oil_Deflector_Plate___1f",
+    "name": "GRA-1A81-014960 [ Oil Deflector Plate ]",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A81-014970___Oil_Spraying_Nozzle___20",
+    "name": "GRA-1A81-014970 [ Oil Spraying Nozzle ]",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-014990___Screw___21",
+    "name": "GRA-0000-014990 [ Screw ]",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011510___Dowel___(2)_22",
+    "name": "GRA-0000-011510 [ Dowel ] (2)",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A41-014940___Shaft_Seal___23",
+    "name": "GRA-1A41-014940 [ Shaft Seal ]",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": null,
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-004950___Reluctor___24",
+    "name": "GRA-0000-004950 [ Reluctor ]",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011550___Solenoid_Valve___25",
+    "name": "GRA-0000-011550 [ Solenoid Valve ]",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011530___Oil_Pressure_Sensor___26",
+    "name": "GRA-0000-011530 [ Oil Pressure Sensor ]",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-012570___Bolt___27",
+    "name": "GRA-0000-012570 [ Bolt ]",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011570___Screw___28",
+    "name": "GRA-0000-011570 [ Screw ]",
+    "parent": "_09601_16",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012551_(CYLINDER_HEAD_B58_TUE1_ZIK)_(4)_29",
+    "name": "EI-0000012551 (CYLINDER HEAD B58 TUE1 ZIK) (4)",
+    "parent": "_09601_16",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_10",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012551_(CYLINDER_HEAD_B58_TUE1_ZIK)_(5)_2a",
+    "name": "EI-0000012551 (CYLINDER HEAD B58 TUE1 ZIK) (5)",
+    "parent": "_09601_16",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_10",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012584_(AS-LOW_PRESSURE_FUEL_SYSTEM)_(2)_2b",
+    "name": "EI-0000012584 (AS-LOW PRESSURE FUEL SYSTEM) (2)",
+    "parent": "_09601_16",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": null,
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-3D11-013630___Low_Pressure_Inlet_Pipe___(2)_2c",
+    "name": "GRA-3D11-013630 [ Low Pressure Inlet Pipe ] (2)",
+    "parent": "EI-0000012584_(AS-LOW_PRESSURE_FUEL_SYSTEM)_(2)_2b",
+    "translation": null,
+    "rotation": null,
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_13",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-3D11-013640___Inlet_Pipe_Damper___(2)_2d",
+    "name": "GRA-3D11-013640 [ Inlet Pipe Damper ] (2)",
+    "parent": "EI-0000012584_(AS-LOW_PRESSURE_FUEL_SYSTEM)_(2)_2b",
+    "translation": null,
+    "rotation": null,
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_15",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "_09590_2e",
+    "name": "009590",
+    "parent": "TOPIC_0000000009_(Base_Engine_-_Overview)_2",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 1.0,
+    "geometry_type": null,
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012551_(CYLINDER_HEAD_B58_TUE1_ZIK)_(1)_2f",
+    "name": "EI-0000012551 (CYLINDER HEAD B58 TUE1 ZIK) (1)",
+    "parent": "_09590_2e",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_10",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A22-002950___Temperature_Sensor___30",
+    "name": "GRA-1A22-002950 [ Temperature Sensor ]",
+    "parent": "_09590_2e",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": "INLINE",
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A22-022960___VVT_Actuator_Motor___31",
+    "name": "GRA-1A22-022960 [ VVT Actuator Motor ]",
+    "parent": "_09590_2e",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.0,
+    "geometry_type": "INLINE",
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A22-015030___Cylinder_Head___32",
+    "name": "GRA-1A22-015030 [ Cylinder Head ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A22-015040___Cylinder_Head_Gasket___33",
+    "name": "GRA-1A22-015040 [ Cylinder Head Gasket ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A22-015050___Cylinder_Head_Gasket___34",
+    "name": "GRA-1A22-015050 [ Cylinder Head Gasket ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-015060___Bolt___35",
+    "name": "GRA-0000-015060 [ Bolt ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-015070___Washer___36",
+    "name": "GRA-0000-015070 [ Washer ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A22-015080___Air-discharge_Fitting___37",
+    "name": "GRA-1A22-015080 [ Air-discharge Fitting ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-1A22-015090___Engine_Lift_Bracket___38",
+    "name": "GRA-1A22-015090 [ Engine Lift Bracket ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-017000___O-ring___39",
+    "name": "GRA-0000-017000 [ O-ring ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-015130___Bolt___3a",
+    "name": "GRA-0000-015130 [ Bolt ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-011510___Dowel___(1)_3b",
+    "name": "GRA-0000-011510 [ Dowel ] (1)",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-004890___Bolt___3c",
+    "name": "GRA-0000-004890 [ Bolt ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-004870___Bolt___3d",
+    "name": "GRA-0000-004870 [ Bolt ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-0000-014250___Screw___3e",
+    "name": "GRA-0000-014250 [ Screw ]",
+    "parent": "_09590_2e",
+    "translation": null,
+    "rotation": [
+      0.0,
+      -1.0,
+      0.0,
+      2.27374e-13
+    ],
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_4",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012551_(CYLINDER_HEAD_B58_TUE1_ZIK)_(2)_3f",
+    "name": "EI-0000012551 (CYLINDER HEAD B58 TUE1 ZIK) (2)",
+    "parent": "_09590_2e",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_10",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012551_(CYLINDER_HEAD_B58_TUE1_ZIK)_(3)_40",
+    "name": "EI-0000012551 (CYLINDER HEAD B58 TUE1 ZIK) (3)",
+    "parent": "_09590_2e",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_10",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "EI-0000012584_(AS-LOW_PRESSURE_FUEL_SYSTEM)_(1)_41",
+    "name": "EI-0000012584 (AS-LOW PRESSURE FUEL SYSTEM) (1)",
+    "parent": "_09590_2e",
+    "translation": [
+      0.228582,
+      -5.4773e-05,
+      0.28507
+    ],
+    "rotation": [
+      -8.21729e-05,
+      1.0,
+      -8.5198e-05,
+      0.0642807
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": -1,
+    "transparency": 1.0,
+    "geometry_type": null,
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-3D11-013630___Low_Pressure_Inlet_Pipe___(1)_42",
+    "name": "GRA-3D11-013630 [ Low Pressure Inlet Pipe ] (1)",
+    "parent": "EI-0000012584_(AS-LOW_PRESSURE_FUEL_SYSTEM)_(1)_41",
+    "translation": null,
+    "rotation": null,
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_13",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-3D11-013640___Inlet_Pipe_Damper___(1)_43",
+    "name": "GRA-3D11-013640 [ Inlet Pipe Damper ] (1)",
+    "parent": "EI-0000012584_(AS-LOW_PRESSURE_FUEL_SYSTEM)_(1)_41",
+    "translation": null,
+    "rotation": null,
+    "center": null,
+    "scale": null,
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 1.0,
+    "geometry_type": "USE",
+    "geometry_reference": "_DD9DC3_15",
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-SW_LWB_44",
+    "name": "GRA-SW_LWB",
+    "parent": null,
+    "translation": null,
+    "rotation": [
+      -0.57735,
+      0.57735,
+      0.57735,
+      2.09439
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.98,
+    "geometry_type": null,
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": null,
+    "has_children": false
+  },
+  {
+    "def": "GRA-SW_LWB_45",
+    "name": "GRA-SW_LWB",
+    "parent": "GRA-SW_LWB_44",
+    "translation": null,
+    "rotation": [
+      1.43796e-06,
+      -1.01327e-06,
+      -1.0,
+      3.14159
+    ],
+    "center": null,
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "scale_orientation": null,
+    "which_choice": 0,
+    "transparency": 0.98,
+    "geometry_type": "INLINE",
+    "geometry_reference": null,
+    "geometry_def": null,
+    "geometry_node_type": "IndexedFaceSet",
+    "has_children": false
+  }
+]

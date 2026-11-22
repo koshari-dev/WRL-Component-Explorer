@@ -1,0 +1,32 @@
+[
+  {
+    "def": "IFSb2",
+    "geometry_type": "IndexedFaceSet",
+    "line": 379,
+    "offset": 9646
+  },
+  {
+    "def": "_DD9DC3_4",
+    "geometry_type": "IndexedFaceSet",
+    "line": 118094,
+    "offset": 5079125
+  },
+  {
+    "def": "_DD9DC3_10",
+    "geometry_type": "IndexedFaceSet",
+    "line": 118879,
+    "offset": 5106012
+  },
+  {
+    "def": "_DD9DC3_13",
+    "geometry_type": "IndexedFaceSet",
+    "line": 169853,
+    "offset": 7257416
+  },
+  {
+    "def": "_DD9DC3_15",
+    "geometry_type": "IndexedFaceSet",
+    "line": 180399,
+    "offset": 7705825
+  }
+]
