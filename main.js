@@ -58,6 +58,20 @@ ipcMain.handle('load-geometry-catalogue', async () => {
   );
 });
 
+ipcMain.handle('load-component-hierarchy', async () => {
+  return await fs.readFile(
+    path.join(__dirname, 'exports', 'component_hierarchy.json'),
+    'utf8'
+  );
+});
+
+ipcMain.handle('load-geometry-manifest', async () => {
+  return await fs.readFile(
+    path.join(__dirname, 'exports', 'geometry_manifest.json'),
+    'utf8'
+  );
+});
+
 ipcMain.handle('load-shared-geometry', async (_event, geometryId) => {
   if (typeof geometryId !== 'string' || !/^_[A-Za-z0-9_]+$/.test(geometryId)) {
     throw new Error('Invalid geometry ID');
@@ -72,6 +86,40 @@ ipcMain.handle('load-shared-geometry', async (_event, geometryId) => {
 
   return await fs.readFile(objPath, 'utf8');
 });
+ipcMain.handle('load-geometry-resource', async (_event, geometryId) => {
+  if (typeof geometryId !== 'string' || !geometryId.trim()) {
+    throw new Error('Invalid geometry ID');
+  }
+
+  const exportsDir = path.resolve(__dirname, 'exports');
+  const manifestPath = path.join(exportsDir, 'geometry_manifest.json');
+  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+
+  if (!manifest.resources ||
+      !Object.prototype.hasOwnProperty.call(manifest.resources, geometryId)) {
+    throw new Error(`Unknown geometry resource: ${geometryId}`);
+  }
+
+  const resource = manifest.resources[geometryId];
+
+  if (!resource || typeof resource.filename !== 'string' ||
+      !resource.filename.endsWith('.obj')) {
+    throw new Error('Invalid geometry resource filename');
+  }
+
+  const objPath = path.resolve(exportsDir, resource.filename);
+  const relativePath = path.relative(exportsDir, objPath);
+
+  if (!relativePath ||
+      relativePath === '..' ||
+      relativePath.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(relativePath)) {
+    throw new Error('Geometry resource path is outside exports');
+  }
+
+  return await fs.readFile(objPath, 'utf8');
+});
+
 ipcMain.handle('extract-oil-pan', async (_event, sourcePath) => {
   const staticPath = path.join(app.getPath('temp'), 'wrl-component-explorer-static.wrl');
   const objPath = path.join(__dirname, 'exports', 'oil_sump_pan.obj');

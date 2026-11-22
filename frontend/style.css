@@ -165,3 +165,101 @@ button:hover {
   font-size: 11px;
   border-top: 1px solid #303b48;
 }
+
+
+/* Component hierarchy tree */
+.component-tree {
+  padding: 8px 5px;
+  overflow: auto;
+}
+
+.tree-node {
+  min-width: 0;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  min-height: 27px;
+  gap: 2px;
+}
+
+.tree-toggle {
+  flex: 0 0 23px;
+  padding: 3px 2px;
+  border: 0;
+  background: transparent;
+  color: #91a2b4;
+  font-size: 10px;
+}
+
+.tree-toggle:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.tree-label {
+  flex: 1;
+  min-width: 0;
+  padding: 5px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #c0ccd8;
+  font-size: 12px;
+}
+
+.tree-label:hover {
+  background: #293746;
+}
+
+.tree-label.selected {
+  background: #244e70;
+  border-color: #438bc9;
+  color: #ffffff;
+}
+
+.tree-children {
+  padding-left: 13px;
+  border-left: 1px solid #354454;
+  margin-left: 10px;
+}
+
+.tree-count {
+  padding: 12px 8px;
+  margin-top: 8px;
+  border-top: 1px solid #303b48;
+  color: #8192a4;
+  font-size: 11px;
+}
+
+.property-name {
+  color: #e0e8f0;
+  font-weight: bold;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.property-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 0;
+  border-bottom: 1px solid #303b48;
+  overflow-wrap: anywhere;
+}
+
+.property-key {
+  color: #8194a8;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.property-value {
+  color: #d0d9e3;
+  font-size: 12px;
+}

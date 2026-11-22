@@ -27,7 +27,7 @@
       "geometry_reference": null,
       "geometry_def": null,
       "geometry_node_type": null,
-      "has_children": false,
+      "has_children": true,
       "children": [
         {
           "def": "TOPIC_0000000009_(Base_Engine_-_Overview)_2",
@@ -53,7 +53,7 @@
           "geometry_reference": null,
           "geometry_def": null,
           "geometry_node_type": null,
-          "has_children": false,
+          "has_children": true,
           "children": [
             {
               "def": "_09604_3",
@@ -75,7 +75,7 @@
               "geometry_reference": null,
               "geometry_def": null,
               "geometry_node_type": null,
-              "has_children": false,
+              "has_children": true,
               "children": [
                 {
                   "def": "EI-0000012549_(OIL_PAN_B58TUE_RWD)_4",
@@ -482,7 +482,7 @@
                   "geometry_reference": null,
                   "geometry_def": null,
                   "geometry_node_type": null,
-                  "has_children": false,
+                  "has_children": true,
                   "children": [
                     {
                       "def": "GRA-3D11-013630___Low_Pressure_Inlet_Pipe___(3)_14",
@@ -544,7 +544,7 @@
               "geometry_reference": null,
               "geometry_def": null,
               "geometry_node_type": null,
-              "has_children": false,
+              "has_children": true,
               "children": [
                 {
                   "def": "EI-0000012552_(COVER_PLATE_BX8_LONGITUDINAL_TUE1)_17",
@@ -1098,7 +1098,7 @@
                   "geometry_reference": null,
                   "geometry_def": null,
                   "geometry_node_type": null,
-                  "has_children": false,
+                  "has_children": true,
                   "children": [
                     {
                       "def": "GRA-3D11-013630___Low_Pressure_Inlet_Pipe___(2)_2c",
@@ -1160,7 +1160,7 @@
               "geometry_reference": null,
               "geometry_def": null,
               "geometry_node_type": null,
-              "has_children": false,
+              "has_children": true,
               "children": [
                 {
                   "def": "EI-0000012551_(CYLINDER_HEAD_B58_TUE1_ZIK)_(1)_2f",
@@ -1644,7 +1644,7 @@
                   "geometry_reference": null,
                   "geometry_def": null,
                   "geometry_node_type": null,
-                  "has_children": false,
+                  "has_children": true,
                   "children": [
                     {
                       "def": "GRA-3D11-013630___Low_Pressure_Inlet_Pipe___(1)_42",
@@ -1714,7 +1714,7 @@
       "geometry_reference": null,
       "geometry_def": null,
       "geometry_node_type": null,
-      "has_children": false,
+      "has_children": true,
       "children": [
         {
           "def": "GRA-SW_LWB_45",

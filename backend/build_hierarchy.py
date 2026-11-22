@@ -15,13 +15,20 @@ for component in components:
     if parent in children:
         children[parent].append(component)
 
+
 def build_node(component):
     node = dict(component)
+
     node["children"] = [
         build_node(child)
         for child in children[component["def"]]
     ]
+
+    # Derive this flag from the actual assembled hierarchy.
+    node["has_children"] = bool(node["children"])
+
     return node
+
 
 roots = [
     build_node(component)
