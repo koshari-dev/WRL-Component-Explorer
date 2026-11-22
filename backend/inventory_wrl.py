@@ -85,13 +85,38 @@ for match in pattern.finditer(text):
     fields = direct_fields(block)
     which_choice = int(fields.get("whichChoice", "0").strip())
 
-    transparency_match = re.search(
-        r"\btransparency\s+([-+0-9.eE]+)", block
+    transparency = 0.0
+
+    appearance_match = (
+        re.search(
+            r"(?m)^[ \t]*appearance[ \t]+Appearance\s*\{",
+            block
+        )
+        if "appearance" in fields else None
     )
-    transparency = (
-        float(transparency_match.group(1))
-        if transparency_match else 0.0
-    )
+
+    if appearance_match:
+        appearance_open = block.find("{", appearance_match.start())
+        appearance_end = block_end(block, appearance_open)
+        appearance_block = block[appearance_open:appearance_end]
+
+        material_match = re.search(
+            r"(?m)^[ \t]*material[ \t]+Material\s*\{",
+            appearance_block
+        )
+
+        if material_match:
+            material_open = appearance_block.find("{", material_match.start())
+            material_end = block_end(appearance_block, material_open)
+            material_block = appearance_block[material_open:material_end]
+
+            transparency_match = re.search(
+                r"\btransparency\s+([-+0-9.eE]+)",
+                material_block
+            )
+
+            if transparency_match:
+                transparency = float(transparency_match.group(1))
     def numbers(key, count):
         value = fields.get(key, "")
         found = re.findall(
