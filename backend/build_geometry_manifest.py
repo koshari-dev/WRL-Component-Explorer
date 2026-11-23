@@ -1,6 +1,7 @@
 from pathlib import Path
 import json
 import sys
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPORTS = ROOT / "exports"
@@ -63,7 +64,8 @@ for component in components:
 
     if geometry_type == "INLINE":
         geometry_id = component_id
-        filename = f"geometries/inline_{component_id}.obj"
+        safe_id = quote(component_id, safe="._-")
+        filename = f"geometries/inline_{safe_id}.obj"
 
         manifest["resources"][geometry_id] = {
             "geometry_id": geometry_id,

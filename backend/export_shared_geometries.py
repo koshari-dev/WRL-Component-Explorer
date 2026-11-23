@@ -158,7 +158,12 @@ def main():
     total_vertices = 0
     total_faces = 0
 
-    for geometry_id, details in catalogue["geometries"].items():
+    geometries = catalogue["geometries"]
+    total_geometries = len(geometries)
+
+    for completed, (geometry_id, details) in enumerate(
+        geometries.items(), start=1
+    ):
         output = OUTPUT_DIR / f"{geometry_id}.obj"
 
         vertices, faces, mins, maxs = export_geometry(
@@ -176,6 +181,15 @@ def main():
         print(f"  Bounds min: {mins}")
         print(f"  Bounds max: {maxs}")
         print(f"  OBJ: {output}")
+        print(
+            "PROGRESS:" + json.dumps({
+                "kind": "shared",
+                "completed": completed,
+                "total": total_geometries,
+                "label": geometry_id
+            }),
+            flush=True
+        )
 
     print("\n======================")
     print("Export complete")

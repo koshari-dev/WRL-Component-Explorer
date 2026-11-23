@@ -65,6 +65,85 @@ document.getElementById('resetView').addEventListener('click', () => {
   controls.update();
 });
 
+function formatProgressElapsed(seconds) {
+  const total = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(total / 60);
+  const remaining = total % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}`;
+}
+
+let wrlProgressStartedAt = null;
+let wrlProgressTimer = null;
+
+function updateWrlProgress(progress) {
+  const panel = document.getElementById('wrlProgressPanel');
+  const status = document.getElementById('wrlProgressStatus');
+  const percent = document.getElementById('wrlProgressPercent');
+  const bar = document.getElementById('wrlProgressBar');
+  const stage = document.getElementById('wrlProgressStage');
+  const count = document.getElementById('wrlProgressCount');
+  const elapsed = document.getElementById('wrlProgressElapsed');
+  const item = document.getElementById('wrlProgressItem');
+
+  if (!panel || !progress) return;
+
+  panel.hidden = false;
+
+  if (progress.type === 'start') {
+    wrlProgressStartedAt = Date.now();
+    if (wrlProgressTimer) clearInterval(wrlProgressTimer);
+
+    wrlProgressTimer = setInterval(() => {
+      if (wrlProgressStartedAt !== null) {
+        elapsed.textContent =
+          `Elapsed: ${formatProgressElapsed((Date.now() - wrlProgressStartedAt) / 1000)}`;
+      }
+    }, 1000);
+  }
+
+  const value = Math.max(0, Math.min(100, Number(progress.percent) || 0));
+  percent.textContent = `${Math.round(value)}%`;
+  bar.style.width = `${value}%`;
+
+  if (progress.status === 'cache-hit') {
+    status.textContent = 'Verified cached workspace loaded';
+  } else if (progress.status === 'fresh-complete') {
+    status.textContent = 'WRL processing complete';
+  } else {
+    status.textContent = 'Processing WRL';
+  }
+
+  stage.textContent = progress.stageName || 'Preparing';
+  count.textContent =
+    `Components exported: ${progress.componentsExported ?? 0} / ${progress.totalExports ?? 0}`;
+
+  if (progress.itemLabel) {
+    item.textContent =
+      `${progress.itemLabel} (${progress.itemCompleted} / ${progress.itemTotal})`;
+  } else if (progress.status === 'cache-hit') {
+    item.textContent = 'Using previously verified geometry exports';
+  } else if (progress.status === 'fresh-complete') {
+    item.textContent = 'All processing stages completed successfully';
+  } else {
+    item.textContent = '';
+  }
+
+  if (progress.type === 'complete') {
+    if (wrlProgressTimer) {
+      clearInterval(wrlProgressTimer);
+      wrlProgressTimer = null;
+    }
+    if (wrlProgressStartedAt !== null) {
+      elapsed.textContent =
+        `Elapsed: ${formatProgressElapsed((Date.now() - wrlProgressStartedAt) / 1000)}`;
+    }
+  }
+}
+
+if (window.wrlExplorer.onWrlProgress) {
+  window.wrlExplorer.onWrlProgress(updateWrlProgress);
+}
+
 document.getElementById('openFile').addEventListener('click', async () => {
   const button = document.getElementById('openFile');
   const file = await window.wrlExplorer.selectWrlFile();
@@ -95,9 +174,16 @@ document.getElementById('openFile').addEventListener('click', async () => {
     await buildAndDisplayComponentScene();
   } catch (error) {
     status.textContent = 'WRL load failed: ' + error.message;
+    document.getElementById('wrlProgressStatus').textContent =
+      'WRL processing failed';
+    document.getElementById('wrlProgressItem').textContent = error.message;
     console.error('WRL processing failed:', error);
   } finally {
     button.disabled = false;
+    if (wrlProgressTimer) {
+      clearInterval(wrlProgressTimer);
+      wrlProgressTimer = null;
+    }
   }
 });
 

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs/promises';
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from 'node:crypto';
 const __filename = fileURLToPath(import.meta.url);
@@ -143,7 +143,40 @@ ipcMain.handle('load-geometry-resource', async (_event, geometryId) => {
 
 
 // GENERAL WRL PROCESSING PIPELINE
-ipcMain.handle('process-wrl', async (_event, sourcePath) => {
+ipcMain.handle('process-wrl', async (event, sourcePath) => {
+  const sendProgress = (data) => {
+    if (!event.sender.isDestroyed()) {
+      event.sender.send('wrl-progress', data);
+    }
+  };
+
+  const stageCount = 7;
+  const stageNames = [
+    'Preprocessing WRL',
+    'Building component inventory',
+    'Building component hierarchy',
+    'Building geometry catalogue',
+    'Exporting shared geometries',
+    'Exporting inline components',
+    'Building geometry manifest'
+  ];
+
+  let sharedCompleted = 0;
+  let sharedTotal = 0;
+  let inlineCompleted = 0;
+  let inlineTotal = 0;
+  let totalExports = 0;
+  let componentCount = 0;
+
+  const progressDetails = () => ({
+    sharedCompleted,
+    sharedTotal,
+    inlineCompleted,
+    inlineTotal,
+    componentsExported: sharedCompleted + inlineCompleted,
+    totalExports,
+    componentCount
+  });
   if (typeof sourcePath !== 'string' || !sourcePath.trim()) {
     throw new Error('No WRL source file was supplied');
   }
@@ -270,6 +303,18 @@ ipcMain.handle('process-wrl', async (_event, sourcePath) => {
 
       activeWorkspaceExports = exportsDir;
 
+      sendProgress({
+        type: 'complete',
+        status: 'cache-hit',
+        stageName: 'Loaded verified cached workspace',
+        percent: 100,
+        ...progressDetails(),
+        componentsExported: Object.keys(resources).length,
+        totalExports: Object.keys(resources).length,
+        componentCount: manifest.component_count ??
+          Object.keys(manifest.components || {}).length
+      });
+
       return {
         success: true,
         cached: true,
@@ -315,30 +360,161 @@ ipcMain.handle('process-wrl', async (_event, sourcePath) => {
   const python = '/usr/bin/python3';
   const backend = path.join(__dirname, 'backend');
 
-  const run = async (script, args) => {
-    const result = await execFileAsync(python, [
-      path.join(backend, script),
-      ...args
-    ], {
-      maxBuffer: 20 * 1024 * 1024
+  const run = async (script, args, stageIndex) => {
+    const stageName = stageNames[stageIndex - 1];
+
+    sendProgress({
+      type: 'stage',
+      status: 'fresh-processing',
+      stageIndex,
+      stageCount,
+      stageName,
+      percent: ((stageIndex - 1) / stageCount) * 100,
+      ...progressDetails()
     });
-    return result.stdout;
+
+    return await new Promise((resolve, reject) => {
+      const child = spawn(python, [
+        path.join(backend, script),
+        ...args
+      ], {
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+
+      let stdout = '';
+      let stderr = '';
+      let pending = '';
+
+      const processLine = (line) => {
+        if (!line.startsWith('PROGRESS:')) return;
+
+        try {
+          const item = JSON.parse(line.slice('PROGRESS:'.length));
+
+          if (item.kind === 'shared') {
+            sharedCompleted = item.completed;
+            sharedTotal = item.total;
+          } else if (item.kind === 'inline') {
+            inlineCompleted = item.completed;
+            inlineTotal = item.total;
+          } else {
+            return;
+          }
+
+          const fraction = item.total > 0
+            ? item.completed / item.total
+            : 1;
+
+          sendProgress({
+            type: 'item',
+            status: 'fresh-processing',
+            stageIndex,
+            stageCount,
+            stageName,
+            itemKind: item.kind,
+            itemLabel: item.label,
+            itemCompleted: item.completed,
+            itemTotal: item.total,
+            percent: ((stageIndex - 1 + fraction) / stageCount) * 100,
+            ...progressDetails()
+          });
+        } catch (error) {
+          console.error('Invalid Python progress message:', error);
+        }
+      };
+
+      child.stdout.on('data', (chunk) => {
+        const text = chunk.toString();
+        stdout += text;
+        pending += text;
+
+        const lines = pending.split(/\r?\n/);
+        pending = lines.pop() || '';
+        for (const line of lines) processLine(line);
+      });
+
+      child.stderr.on('data', (chunk) => {
+        stderr += chunk.toString();
+      });
+
+      child.on('error', (error) => {
+        reject(error);
+      });
+
+      child.on('close', (code) => {
+        if (pending) processLine(pending);
+
+        if (code !== 0) {
+          reject(new Error(
+            `${script} exited with code ${code}.\n${stderr || stdout}`
+          ));
+          return;
+        }
+
+        sendProgress({
+          type: 'stage-complete',
+          status: 'fresh-processing',
+          stageIndex,
+          stageCount,
+          stageName,
+          percent: (stageIndex / stageCount) * 100,
+          ...progressDetails()
+        });
+
+        resolve(stdout);
+      });
+    });
   };
 
   try {
-    await run('preprocess_wrl.py', [source, staticWrl]);
-    await run('inventory_wrl.py', [staticWrl, inventory]);
-    await run('build_hierarchy.py', [inventory, hierarchy]);
-    await run('build_geometry_catalogue.py', [inventory, catalogue]);
+    sendProgress({
+      type: 'start',
+      status: 'fresh-processing',
+      stageIndex: 1,
+      stageCount,
+      stageName: stageNames[0],
+      percent: 0,
+      ...progressDetails()
+    });
+
+    await run('preprocess_wrl.py', [source, staticWrl], 1);
+    await run('inventory_wrl.py', [staticWrl, inventory], 2);
+    await run('build_hierarchy.py', [inventory, hierarchy], 3);
+    await run('build_geometry_catalogue.py', [inventory, catalogue], 4);
+
+    const inventoryData = JSON.parse(
+      await fs.readFile(inventory, 'utf8')
+    );
+    const catalogueData = JSON.parse(
+      await fs.readFile(catalogue, 'utf8')
+    );
+
+    componentCount = inventoryData.length;
+    sharedTotal = Object.keys(catalogueData.geometries || {}).length;
+    inlineTotal = inventoryData.filter(
+      component => component.geometry_type === 'INLINE'
+    ).length;
+    totalExports = sharedTotal + inlineTotal;
+
+    sendProgress({
+      type: 'counts',
+      status: 'fresh-processing',
+      stageIndex: 5,
+      stageCount,
+      stageName: stageNames[4],
+      percent: (4 / stageCount) * 100,
+      ...progressDetails()
+    });
+
     await run('export_shared_geometries.py', [
       staticWrl, catalogue, geometryDir
-    ]);
+    ], 5);
     await run('export_inline_geometries.py', [
       staticWrl, inventory, geometryDir
-    ]);
+    ], 6);
     await run('build_geometry_manifest.py', [
       inventory, catalogue, geometryDir, manifest
-    ]);
+    ], 7);
 
     const requiredFiles = [
       staticWrl,
@@ -401,6 +577,16 @@ ipcMain.handle('process-wrl', async (_event, sourcePath) => {
     );
 
     activeWorkspaceExports = exportsDir;
+
+    sendProgress({
+      type: 'complete',
+      status: 'fresh-complete',
+      stageIndex: stageCount,
+      stageCount,
+      stageName: 'WRL processing complete',
+      percent: 100,
+      ...progressDetails()
+    });
 
     return {
       success: true,

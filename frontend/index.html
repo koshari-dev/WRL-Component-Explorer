@@ -43,6 +43,25 @@
         <span>3D VIEWPORT</span>
         <span id="viewportStatus">Waiting for model</span>
       </div>
+
+      <div id="wrlProgressPanel" class="wrl-progress-panel" hidden>
+        <div class="wrl-progress-top">
+          <span id="wrlProgressStatus">Preparing WRL processing...</span>
+          <strong id="wrlProgressPercent">0%</strong>
+        </div>
+
+        <div class="wrl-progress-track">
+          <div id="wrlProgressBar" class="wrl-progress-bar"></div>
+        </div>
+
+        <div class="wrl-progress-details">
+          <span id="wrlProgressStage">Waiting</span>
+          <span id="wrlProgressCount">Components exported: 0 / 0</span>
+          <span id="wrlProgressElapsed">Elapsed: 00:00</span>
+        </div>
+        <div id="wrlProgressItem" class="wrl-progress-item"></div>
+      </div>
+
       <div id="viewport"></div>
       <div class="viewport-footer">
         <span>Left drag: rotate</span>

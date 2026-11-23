@@ -2,6 +2,7 @@ from pathlib import Path
 import json
 import re
 import sys
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -146,7 +147,9 @@ def main():
     total_vertices = 0
     total_faces = 0
 
-    for component in inline_components:
+    total_inline = len(inline_components)
+
+    for completed, component in enumerate(inline_components, start=1):
         component_id = component["def"]
         marker = re.compile(
             r"\bDEF\s+" + re.escape(component_id) +
@@ -170,7 +173,8 @@ def main():
 
         vertices, faces = extract_mesh(component_block)
 
-        output = OUTPUT_DIR / f"inline_{component_id}.obj"
+        safe_id = quote(component_id, safe="._-")
+        output = OUTPUT_DIR / f"inline_{safe_id}.obj"
 
         with output.open("w", encoding="utf-8") as file:
             file.write(f"# Inline geometry: {component_id}\n")
@@ -194,6 +198,15 @@ def main():
             f"{len(faces)} faces"
         )
         print(f"  {output.name}")
+        print(
+            "PROGRESS:" + json.dumps({
+                "kind": "inline",
+                "completed": completed,
+                "total": total_inline,
+                "label": component_id
+            }),
+            flush=True
+        )
 
     print("\nInline geometry export complete")
     print("Components exported:", len(inline_components))
