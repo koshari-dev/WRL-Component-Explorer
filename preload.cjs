@@ -2,8 +2,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('wrlExplorer', {
   selectWrlFile: () => ipcRenderer.invoke('select-wrl'),
+  getWorkingDirectory: () => ipcRenderer.invoke('get-working-directory'),
+  selectWorkingDirectory: () => ipcRenderer.invoke('select-working-directory'),
   loadTestObj: () => ipcRenderer.invoke('load-test-obj'),
   extractOilPan: (sourcePath) => ipcRenderer.invoke('extract-oil-pan', sourcePath),
+  processWrl: (sourcePath) => ipcRenderer.invoke('process-wrl', sourcePath),
   loadGeometryCatalogue: () => ipcRenderer.invoke('load-geometry-catalogue'),
   loadComponentHierarchy: () => ipcRenderer.invoke('load-component-hierarchy'),
   loadGeometryManifest: () => ipcRenderer.invoke('load-geometry-manifest'),

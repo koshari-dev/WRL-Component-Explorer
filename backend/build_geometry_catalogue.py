@@ -1,11 +1,18 @@
 from pathlib import Path
 import json
-from collections import defaultdict
+import sys
 
 root = Path(__file__).resolve().parent.parent
 
-inventory_file = root / "exports" / "component_inventory.json"
-output_file = root / "exports" / "geometry_catalogue.json"
+inventory_file = (
+    Path(sys.argv[1]) if len(sys.argv) > 1
+    else root / "exports" / "component_inventory.json"
+)
+
+output_file = (
+    Path(sys.argv[2]) if len(sys.argv) > 2
+    else root / "exports" / "geometry_catalogue.json"
+)
 
 components = json.loads(
     inventory_file.read_text(encoding="utf-8")
@@ -59,13 +66,15 @@ for geometry in catalogue.values():
     geometry["instance_count"] = len(geometry["instances"])
 
 result = {
-    "source_inventory": "component_inventory.json",
+    "source_inventory": inventory_file.name,
     "geometry_count": len(catalogue),
     "total_instances": sum(
         item["instance_count"] for item in catalogue.values()
     ),
     "geometries": catalogue
 }
+
+output_file.parent.mkdir(parents=True, exist_ok=True)
 
 output_file.write_text(
     json.dumps(result, indent=2),

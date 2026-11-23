@@ -5,9 +5,21 @@ import fs from 'node:fs/promises';
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { createHash } from 'node:crypto';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const execFileAsync = promisify(execFile);
+
+// Active per-WRL workspace. Null means use the original exports directory.
+let activeWorkspaceExports = null;
+
+function getSceneExportsDirectory() {
+  return activeWorkspaceExports ||
+    path.join(__dirname, 'exports');
+}
+
+let mainWindow = null;
+let lastWrlDirectory = null;
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -24,12 +36,19 @@ function createWindow() {
     }
   });
 
+  mainWindow = win;
+
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+
   win.loadFile(path.join(__dirname, 'frontend', 'index.html'));
 }
 
 ipcMain.handle('select-wrl', async () => {
-  const result = await dialog.showOpenDialog({
+  const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Open Cortona3D WRL file',
+    defaultPath: lastWrlDirectory || undefined,
     properties: ['openFile'],
     filters: [
       { name: 'VRML files', extensions: ['wrl', 'wrz'] },
@@ -40,6 +59,8 @@ ipcMain.handle('select-wrl', async () => {
   if (result.canceled || !result.filePaths.length) return null;
 
   const filePath = result.filePaths[0];
+  lastWrlDirectory = path.dirname(filePath);
+
   const stat = await fs.stat(filePath);
 
   return {
@@ -48,26 +69,27 @@ ipcMain.handle('select-wrl', async () => {
     size: stat.size
   };
 });
+
 ipcMain.handle('load-test-obj', async () => {
   return await fs.readFile(path.join(__dirname, 'exports', 'oil_sump_pan.obj'), 'utf8');
 });
 ipcMain.handle('load-geometry-catalogue', async () => {
   return await fs.readFile(
-    path.join(__dirname, 'exports', 'geometry_catalogue.json'),
+    path.join(getSceneExportsDirectory(), 'geometry_catalogue.json'),
     'utf8'
   );
 });
 
 ipcMain.handle('load-component-hierarchy', async () => {
   return await fs.readFile(
-    path.join(__dirname, 'exports', 'component_hierarchy.json'),
+    path.join(getSceneExportsDirectory(), 'component_hierarchy.json'),
     'utf8'
   );
 });
 
 ipcMain.handle('load-geometry-manifest', async () => {
   return await fs.readFile(
-    path.join(__dirname, 'exports', 'geometry_manifest.json'),
+    path.join(getSceneExportsDirectory(), 'geometry_manifest.json'),
     'utf8'
   );
 });
@@ -78,8 +100,7 @@ ipcMain.handle('load-shared-geometry', async (_event, geometryId) => {
   }
 
   const objPath = path.join(
-    __dirname,
-    'exports',
+    getSceneExportsDirectory(),
     'geometries',
     `${geometryId}.obj`
   );
@@ -91,7 +112,7 @@ ipcMain.handle('load-geometry-resource', async (_event, geometryId) => {
     throw new Error('Invalid geometry ID');
   }
 
-  const exportsDir = path.resolve(__dirname, 'exports');
+  const exportsDir = path.resolve(getSceneExportsDirectory());
   const manifestPath = path.join(exportsDir, 'geometry_manifest.json');
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
 
@@ -120,6 +141,285 @@ ipcMain.handle('load-geometry-resource', async (_event, geometryId) => {
   return await fs.readFile(objPath, 'utf8');
 });
 
+
+// GENERAL WRL PROCESSING PIPELINE
+ipcMain.handle('process-wrl', async (_event, sourcePath) => {
+  if (typeof sourcePath !== 'string' || !sourcePath.trim()) {
+    throw new Error('No WRL source file was supplied');
+  }
+
+  const source = path.resolve(sourcePath);
+  const sourceStat = await fs.stat(source);
+
+  if (!sourceStat.isFile()) {
+    throw new Error('The selected WRL source is not a file');
+  }
+
+  // Identify the source by its actual contents, not its directory.
+  const sourceHash = createHash('sha256')
+    .update(await fs.readFile(source))
+    .digest('hex');
+
+  const settings = await readExplorerSettings();
+  if (!settings.workingDirectory) {
+    throw new Error('Please select a Working Parts Directory first');
+  }
+
+  const workingRoot = path.resolve(settings.workingDirectory);
+  const workingStat = await fs.stat(workingRoot);
+
+  if (!workingStat.isDirectory()) {
+    throw new Error('The Working Parts Directory is not a directory');
+  }
+
+  const safeName = path.basename(source, path.extname(source))
+    .replace(/[^A-Za-z0-9._-]+/g, '_')
+    .replace(/^[_\.]+|[_\.]+$/g, '') || 'WRL_Project';
+
+  const staticFilename =
+    `${path.basename(source, path.extname(source))}.static.wrl`;
+
+  // Check existing workspaces for a complete matching cache.
+  const entries = await fs.readdir(workingRoot, { withFileTypes: true });
+
+  const candidates = entries
+    .filter(entry => entry.isDirectory())
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, {
+      numeric: true
+    }));
+
+  for (const entry of candidates) {
+    const workspace = path.join(workingRoot, entry.name);
+    const exportsDir = path.join(workspace, 'exports');
+
+    try {
+      const metadata = JSON.parse(await fs.readFile(
+        path.join(workspace, 'workspace.json'), 'utf8'
+      ));
+
+      if (
+        metadata.cacheVersion !== 2 ||
+        metadata.sourceHash !== sourceHash ||
+        metadata.sourceSize !== sourceStat.size ||
+        typeof metadata.sourcePath !== 'string'
+      ) {
+        continue;
+      }
+
+      // Use the original filename stored with this cached workspace.
+      const cachedStaticFilename =
+        `${path.basename(metadata.sourcePath, path.extname(metadata.sourcePath))}.static.wrl`;
+
+      const requiredFiles = [
+        path.join(workspace, cachedStaticFilename),
+        path.join(exportsDir, 'component_inventory.json'),
+        path.join(exportsDir, 'component_hierarchy.json'),
+        path.join(exportsDir, 'geometry_catalogue.json'),
+        path.join(exportsDir, 'geometry_manifest.json')
+      ];
+
+      let complete = true;
+
+      for (const file of requiredFiles) {
+        const stat = await fs.stat(file);
+        if (!stat.isFile() || stat.size === 0) {
+          complete = false;
+          break;
+        }
+      }
+
+      if (!complete) continue;
+
+      const manifest = JSON.parse(await fs.readFile(
+        path.join(exportsDir, 'geometry_manifest.json'), 'utf8'
+      ));
+
+      const resources = manifest.resources;
+      if (!resources || Object.keys(resources).length === 0) {
+        continue;
+      }
+
+      // Verify every OBJ path stays inside exports and exists.
+      for (const resource of Object.values(resources)) {
+        if (!resource || typeof resource.filename !== 'string' ||
+            path.isAbsolute(resource.filename)) {
+          complete = false;
+          break;
+        }
+
+        const objPath = path.resolve(exportsDir, resource.filename);
+        const relativePath = path.relative(exportsDir, objPath);
+
+        if (
+          relativePath === '..' ||
+          relativePath.startsWith(`..${path.sep}`) ||
+          path.isAbsolute(relativePath)
+        ) {
+          complete = false;
+          break;
+        }
+
+        const objStat = await fs.stat(objPath);
+        if (!objStat.isFile() || objStat.size === 0) {
+          complete = false;
+          break;
+        }
+      }
+
+      if (!complete) continue;
+
+      activeWorkspaceExports = exportsDir;
+
+      return {
+        success: true,
+        cached: true,
+        source,
+        workspace,
+        exportsDirectory: exportsDir,
+        componentCount: manifest.component_count ??
+          Object.keys(manifest.components || {}).length,
+        geometryCount: Object.keys(resources).length
+      };
+    } catch {
+      // Ignore incomplete, unreadable or invalid workspaces.
+      continue;
+    }
+  }
+
+  // No valid cache found: allocate a new workspace.
+  let workspace = path.join(workingRoot, safeName);
+  let suffix = 2;
+
+  while (true) {
+    try {
+      await fs.access(workspace);
+      workspace = path.join(workingRoot, `${safeName}_${suffix++}`);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      break;
+    }
+  }
+
+  await fs.mkdir(workspace, { recursive: false });
+
+  const exportsDir = path.join(workspace, 'exports');
+  const geometryDir = path.join(exportsDir, 'geometries');
+  await fs.mkdir(geometryDir, { recursive: true });
+
+  const staticWrl = path.join(workspace, staticFilename);
+  const inventory = path.join(exportsDir, 'component_inventory.json');
+  const hierarchy = path.join(exportsDir, 'component_hierarchy.json');
+  const catalogue = path.join(exportsDir, 'geometry_catalogue.json');
+  const manifest = path.join(exportsDir, 'geometry_manifest.json');
+
+  const python = '/usr/bin/python3';
+  const backend = path.join(__dirname, 'backend');
+
+  const run = async (script, args) => {
+    const result = await execFileAsync(python, [
+      path.join(backend, script),
+      ...args
+    ], {
+      maxBuffer: 20 * 1024 * 1024
+    });
+    return result.stdout;
+  };
+
+  try {
+    await run('preprocess_wrl.py', [source, staticWrl]);
+    await run('inventory_wrl.py', [staticWrl, inventory]);
+    await run('build_hierarchy.py', [inventory, hierarchy]);
+    await run('build_geometry_catalogue.py', [inventory, catalogue]);
+    await run('export_shared_geometries.py', [
+      staticWrl, catalogue, geometryDir
+    ]);
+    await run('export_inline_geometries.py', [
+      staticWrl, inventory, geometryDir
+    ]);
+    await run('build_geometry_manifest.py', [
+      inventory, catalogue, geometryDir, manifest
+    ]);
+
+    const requiredFiles = [
+      staticWrl,
+      inventory,
+      hierarchy,
+      catalogue,
+      manifest
+    ];
+
+    for (const file of requiredFiles) {
+      const stat = await fs.stat(file);
+      if (!stat.isFile() || stat.size === 0) {
+        throw new Error(`Required output is missing or empty: ${file}`);
+      }
+    }
+
+    const builtManifest = JSON.parse(await fs.readFile(manifest, 'utf8'));
+    const resources = builtManifest.resources;
+
+    if (!resources || Object.keys(resources).length === 0) {
+      throw new Error('No geometry resources were generated');
+    }
+
+    // Validate every generated OBJ before registering the workspace.
+    for (const resource of Object.values(resources)) {
+      if (!resource || typeof resource.filename !== 'string' ||
+          path.isAbsolute(resource.filename)) {
+        throw new Error('Invalid geometry resource filename in manifest');
+      }
+
+      const objPath = path.resolve(exportsDir, resource.filename);
+      const relativePath = path.relative(exportsDir, objPath);
+
+      if (
+        relativePath === '..' ||
+        relativePath.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relativePath)
+      ) {
+        throw new Error('Geometry resource path is outside exports');
+      }
+
+      const objStat = await fs.stat(objPath);
+      if (!objStat.isFile() || objStat.size === 0) {
+        throw new Error(`Geometry resource is missing or empty: ${objPath}`);
+      }
+    }
+
+    // Register the cache only after the complete pipeline is verified.
+    const metadata = {
+      cacheVersion: 2,
+      sourceHash,
+      sourcePath: source,
+      sourceSize: sourceStat.size,
+      sourceMtimeMs: sourceStat.mtimeMs
+    };
+
+    await fs.writeFile(
+      path.join(workspace, 'workspace.json'),
+      JSON.stringify(metadata, null, 2) + '\n'
+    );
+
+    activeWorkspaceExports = exportsDir;
+
+    return {
+      success: true,
+      cached: false,
+      source,
+      workspace,
+      exportsDirectory: exportsDir,
+      componentCount: builtManifest.component_count ??
+        Object.keys(builtManifest.components || {}).length,
+      geometryCount: Object.keys(resources).length
+    };
+  } catch (error) {
+    activeWorkspaceExports = null;
+    throw new Error(
+      `WRL processing failed. Workspace retained for inspection: ${workspace}\n${error.message}`
+    );
+  }
+});
+
 ipcMain.handle('extract-oil-pan', async (_event, sourcePath) => {
   const staticPath = path.join(app.getPath('temp'), 'wrl-component-explorer-static.wrl');
   const objPath = path.join(__dirname, 'exports', 'oil_sump_pan.obj');
@@ -138,6 +438,56 @@ ipcMain.handle('extract-oil-pan', async (_event, sourcePath) => {
 
   return await fs.readFile(objPath, 'utf8');
 });
+
+// WORKING PARTS DIRECTORY SETTINGS
+async function readExplorerSettings() {
+  const settingsPath = path.join(app.getPath('userData'), 'settings.json');
+
+  try {
+    return JSON.parse(await fs.readFile(settingsPath, 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw error;
+  }
+}
+
+ipcMain.handle('get-working-directory', async () => {
+  const settings = await readExplorerSettings();
+  return settings.workingDirectory || null;
+});
+
+ipcMain.handle('select-working-directory', async () => {
+  const settings = await readExplorerSettings();
+
+  const options = {
+    title: 'Select Working Parts Directory',
+    properties: ['openDirectory', 'createDirectory']
+  };
+
+  if (settings.workingDirectory) {
+    options.defaultPath = settings.workingDirectory;
+  }
+
+  const result = await dialog.showOpenDialog(mainWindow, options);
+
+  if (result.canceled || !result.filePaths.length) return null;
+
+  const selectedPath = result.filePaths[0];
+  const stat = await fs.stat(selectedPath);
+
+  if (!stat.isDirectory()) {
+    throw new Error('The selected location is not a directory');
+  }
+
+  settings.workingDirectory = selectedPath;
+
+  const settingsPath = path.join(app.getPath('userData'), 'settings.json');
+  await fs.mkdir(path.dirname(settingsPath), { recursive: true });
+  await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
+
+  return selectedPath;
+});
+
 app.whenReady().then(() => {
   createWindow();
 

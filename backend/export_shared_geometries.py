@@ -5,9 +5,18 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = Path("/tmp/TOPIC_0000000009.static.wrl")
-CATALOGUE = ROOT / "exports" / "geometry_catalogue.json"
-OUTPUT_DIR = ROOT / "exports" / "geometries"
+SOURCE = (
+    Path(sys.argv[1]) if len(sys.argv) > 1
+    else Path("/tmp/TOPIC_0000000009.static.wrl")
+)
+CATALOGUE = (
+    Path(sys.argv[2]) if len(sys.argv) > 2
+    else ROOT / "exports" / "geometry_catalogue.json"
+)
+OUTPUT_DIR = (
+    Path(sys.argv[3]) if len(sys.argv) > 3
+    else ROOT / "exports" / "geometries"
+)
 
 NUMBER = re.compile(
     r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"

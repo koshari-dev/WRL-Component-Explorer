@@ -1,11 +1,22 @@
 from pathlib import Path
 import json
 import re
+import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = Path("/tmp/TOPIC_0000000009.static.wrl")
-INVENTORY = ROOT / "exports" / "component_inventory.json"
-OUTPUT_DIR = ROOT / "exports" / "geometries"
+
+SOURCE = (
+    Path(sys.argv[1]) if len(sys.argv) > 1
+    else Path("/tmp/TOPIC_0000000009.static.wrl")
+)
+INVENTORY = (
+    Path(sys.argv[2]) if len(sys.argv) > 2
+    else ROOT / "exports" / "component_inventory.json"
+)
+OUTPUT_DIR = (
+    Path(sys.argv[3]) if len(sys.argv) > 3
+    else ROOT / "exports" / "geometries"
+)
 
 
 def matching_brace(text, opening):

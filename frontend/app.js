@@ -66,57 +66,88 @@ document.getElementById('resetView').addEventListener('click', () => {
 });
 
 document.getElementById('openFile').addEventListener('click', async () => {
+  const button = document.getElementById('openFile');
   const file = await window.wrlExplorer.selectWrlFile();
   if (!file) return;
 
   const status = document.getElementById('viewportStatus');
-  document.getElementById('fileStatus').textContent = file.name;
-  document.getElementById('sourceInfo').textContent =
-    `${file.name}\\n${(file.size / 1048576).toFixed(2)} MB`;
+  const sourceInfo = document.getElementById('sourceInfo');
 
-  status.textContent = 'Preprocessing WRL and extracting Oil Sump Pan...';
+  button.disabled = true;
+  document.getElementById('fileStatus').textContent = file.name;
+  sourceInfo.textContent =
+    `${file.name}\n${(file.size / 1048576).toFixed(2)} MB`;
+
+  status.textContent = 'Processing WRL and exporting component geometry...';
 
   try {
-    const objText = await window.wrlExplorer.extractOilPan(file.path);
-    const loader = new OBJLoader();
-    const model = loader.parse(objText);
+    const result = await window.wrlExplorer.processWrl(file.path);
 
-    model.traverse((item) => {
-      if (item.isMesh) {
-        item.geometry.computeVertexNormals();
-        item.material = new THREE.MeshStandardMaterial({
-          color: 0x9eabb8,
-          metalness: 0.35,
-          roughness: 0.55
-        });
-      }
-    });
+    sourceInfo.textContent =
+      `${file.name}\n` +
+      `Workspace: ${result.workspace}\n` +
+      `Components: ${result.componentCount}\n` +
+      `Geometry resources: ${result.geometryCount}`;
 
-    if (loadedModel) scene.remove(loadedModel);
-    loadedModel = model;
-    scene.add(model);
+    status.textContent = 'WRL processing complete. Building component scene...';
 
-    const bounds = new THREE.Box3().setFromObject(model);
-    const size = bounds.getSize(new THREE.Vector3());
-    const centre = bounds.getCenter(new THREE.Vector3());
-    model.position.sub(centre);
-
-    const largest = Math.max(size.x, size.y, size.z);
-    camera.position.set(largest * 1.8, largest * 1.5, largest * 2);
-    camera.near = largest / 1000;
-    camera.far = largest * 100;
-    camera.updateProjectionMatrix();
-    controls.target.set(0, 0, 0);
-    controls.update();
-
-    status.textContent = 'Oil Sump Pan extracted and loaded successfully';
-    document.getElementById('sourceInfo').textContent =
-      `${file.name}\\nOil Sump Pan\\nDimensions: ${size.x.toFixed(3)} × ${size.y.toFixed(3)} × ${size.z.toFixed(3)} m`;
+    // Reuse the existing, verified component-scene builder.
+    await buildAndDisplayComponentScene();
   } catch (error) {
-    status.textContent = 'Extraction failed: ' + error.message;
-    console.error(error);
+    status.textContent = 'WRL load failed: ' + error.message;
+    console.error('WRL processing failed:', error);
+  } finally {
+    button.disabled = false;
   }
 });
+
+// WORKING PARTS DIRECTORY
+const workingDirectoryButton =
+  document.getElementById('selectWorkingDirectory');
+const workingDirectoryStatus =
+  document.getElementById('workingDirectoryStatus');
+
+function displayWorkingDirectory(directory) {
+  if (directory) {
+    workingDirectoryStatus.textContent =
+      directory.split(/[\\/]/).filter(Boolean).pop() || directory;
+    workingDirectoryStatus.title = directory;
+  } else {
+    workingDirectoryStatus.textContent = 'Not set';
+    workingDirectoryStatus.title = 'No working directory selected';
+  }
+}
+
+async function initialiseWorkingDirectory() {
+  try {
+    const directory = await window.wrlExplorer.getWorkingDirectory();
+    displayWorkingDirectory(directory);
+  } catch (error) {
+    displayWorkingDirectory(null);
+    console.error('Could not read working directory setting:', error);
+  }
+}
+
+workingDirectoryButton.addEventListener('click', async () => {
+  workingDirectoryButton.disabled = true;
+
+  try {
+    const directory =
+      await window.wrlExplorer.selectWorkingDirectory();
+
+    if (directory) {
+      displayWorkingDirectory(directory);
+    }
+  } catch (error) {
+    console.error('Could not select working directory:', error);
+    workingDirectoryStatus.textContent = 'Selection failed';
+    workingDirectoryStatus.title = error.message;
+  } finally {
+    workingDirectoryButton.disabled = false;
+  }
+});
+
+initialiseWorkingDirectory();
 
 console.log('WRL Component Explorer viewport initialised');
 
@@ -428,7 +459,7 @@ renderer.domElement.addEventListener('pointerup', (event) => {
 });
 
 // COMPONENT SCENE BUILDER
-document.getElementById('loadSharedGeometry').addEventListener('click', async () => {
+async function buildAndDisplayComponentScene() {
   const status = document.getElementById('viewportStatus');
   const button = document.getElementById('loadSharedGeometry');
   const sourceInfo = document.getElementById('sourceInfo');
@@ -502,7 +533,16 @@ document.getElementById('loadSharedGeometry').addEventListener('click', async ()
   } catch (error) {
     status.textContent = 'Scene build failed: ' + error.message;
     console.error('Component scene build failed:', error);
+    throw error;
   } finally {
     button.disabled = false;
+  }
+}
+
+document.getElementById('loadSharedGeometry').addEventListener('click', async () => {
+  try {
+    await buildAndDisplayComponentScene();
+  } catch (error) {
+    // The scene builder has already displayed the error.
   }
 });

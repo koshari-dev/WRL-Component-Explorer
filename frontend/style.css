@@ -263,3 +263,14 @@ button:hover {
   color: #d0d9e3;
   font-size: 12px;
 }
+
+
+#workingDirectoryStatus {
+  color: #91a2b4;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  margin-left: 2px;
+}
