@@ -77,7 +77,7 @@ button:hover {
 .workspace {
   height: calc(100vh - 64px);
   display: grid;
-  grid-template-columns: 255px minmax(300px, 1fr) 270px;
+  grid-template-columns: 255px 6px minmax(300px, 1fr) 270px;
 }
 
 .panel {
@@ -335,4 +335,80 @@ button:hover {
   color: #718da8;
   font-size: 10px;
   overflow-wrap: anywhere;
+}
+
+
+/* Resizable hierarchy / viewport divider */
+.panel-splitter {
+  position: relative;
+  z-index: 5;
+  width: 6px;
+  background: #303b48;
+  border-left: 1px solid #394451;
+  border-right: 1px solid #394451;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.panel-splitter:hover,
+.panel-splitter.dragging {
+  background: #328bd0;
+}
+
+.panel-splitter:focus-visible {
+  outline: 2px solid #75baff;
+  outline-offset: -2px;
+}
+
+.workspace.resizing-panels {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Visibility toolbar */
+.visibility-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 7px;
+  border-bottom: 1px solid #303b48;
+}
+
+.visibility-toolbar button {
+  flex: 1 1 auto;
+  padding: 6px 7px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.visibility-toolbar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Radio-style component visibility controls */
+.tree-visibility {
+  flex: 0 0 25px;
+  width: 25px;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: #75baff;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.tree-visibility:hover {
+  background: #293746;
+  border-color: #438bc9;
+}
+
+.tree-visibility.is-hidden {
+  color: #718294;
+}
+
+.tree-visibility:focus-visible {
+  outline: 2px solid #75baff;
 }

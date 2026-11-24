@@ -33,10 +33,24 @@
         No WRL file selected
       </div>
       <div class="panel-heading component-heading">COMPONENT HIERARCHY</div>
+      <div class="visibility-toolbar">
+        <button id="showAllComponents" type="button">Show All</button>
+        <button id="isolateSelectedComponent" type="button" disabled>Isolate Selected</button>
+        <button id="restoreVisibility" type="button" disabled>Restore Visibility</button>
+      </div>
       <div id="componentTree" class="component-tree">
         <div class="empty-message">Open a WRL file to begin</div>
       </div>
     </aside>
+
+    <div id="leftSplitter"
+         class="panel-splitter"
+         role="separator"
+         aria-label="Resize component hierarchy"
+         aria-orientation="vertical"
+         aria-valuemin="180"
+         aria-valuenow="255"
+         tabindex="0"></div>
 
     <section class="viewport-panel">
       <div class="viewport-heading">

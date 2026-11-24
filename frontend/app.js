@@ -51,6 +51,93 @@ function resize() {
 
 new ResizeObserver(resize).observe(viewport);
 
+// RESIZABLE COMPONENT HIERARCHY PANEL
+const workspace = document.querySelector('.workspace');
+const leftSplitter = document.getElementById('leftSplitter');
+const leftPanel = document.querySelector('.left-panel');
+
+let leftPanelWidth = 255;
+let splitterDragging = false;
+
+function setLeftPanelWidth(requestedWidth) {
+  const splitterWidth = 6;
+  const rightPanelWidth = 270;
+  const minimumTreeWidth = 180;
+  const minimumViewportWidth = 300;
+
+  const availableWidth =
+    workspace.clientWidth -
+    splitterWidth -
+    rightPanelWidth -
+    minimumViewportWidth;
+
+  const maximumTreeWidth = Math.max(
+    minimumTreeWidth,
+    availableWidth
+  );
+
+  leftPanelWidth = Math.max(
+    minimumTreeWidth,
+    Math.min(maximumTreeWidth, requestedWidth)
+  );
+
+  workspace.style.gridTemplateColumns =
+    `${leftPanelWidth}px ${splitterWidth}px minmax(300px, 1fr) ${rightPanelWidth}px`;
+
+  leftSplitter.setAttribute(
+    'aria-valuenow',
+    String(Math.round(leftPanelWidth))
+  );
+
+  resize();
+}
+
+leftSplitter.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+
+  splitterDragging = true;
+  leftSplitter.classList.add('dragging');
+  workspace.classList.add('resizing-panels');
+  leftSplitter.setPointerCapture(event.pointerId);
+  event.preventDefault();
+});
+
+leftSplitter.addEventListener('pointermove', (event) => {
+  if (!splitterDragging) return;
+
+  const bounds = workspace.getBoundingClientRect();
+  setLeftPanelWidth(event.clientX - bounds.left);
+});
+
+function stopSplitterDragging() {
+  if (!splitterDragging) return;
+
+  splitterDragging = false;
+  leftSplitter.classList.remove('dragging');
+  workspace.classList.remove('resizing-panels');
+}
+
+leftSplitter.addEventListener('pointerup', stopSplitterDragging);
+leftSplitter.addEventListener('pointercancel', stopSplitterDragging);
+leftSplitter.addEventListener('lostpointercapture', stopSplitterDragging);
+
+leftSplitter.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowLeft') {
+    setLeftPanelWidth(leftPanelWidth - 15);
+    event.preventDefault();
+  } else if (event.key === 'ArrowRight') {
+    setLeftPanelWidth(leftPanelWidth + 15);
+    event.preventDefault();
+  } else if (event.key === 'Home') {
+    setLeftPanelWidth(180);
+    event.preventDefault();
+  }
+});
+
+window.addEventListener('resize', () => {
+  setLeftPanelWidth(leftPanelWidth);
+});
+
 function animate() {
   requestAnimationFrame(animate);
   controls.update();
@@ -288,8 +375,107 @@ document.getElementById('loadTestObj').addEventListener('click', async () => {
 
 // COMPONENT HIERARCHY TREE AND SELECTION
 let selectedTreeRow = null;
+let selectedComponentGroup = null;
 let componentTreeEntries = new Map();
 let highlightedMaterials = [];
+let visibilitySnapshot = null;
+
+const showAllButton = document.getElementById('showAllComponents');
+const isolateButton = document.getElementById('isolateSelectedComponent');
+const restoreVisibilityButton = document.getElementById('restoreVisibility');
+
+function updateVisibilityControls() {
+  isolateButton.disabled = !selectedComponentGroup;
+  restoreVisibilityButton.disabled = !visibilitySnapshot;
+}
+
+function updateVisibilityIndicator(entry) {
+  const visible = entry.group.visible;
+
+  entry.visibilityButton.textContent = visible ? '◉' : '○';
+  entry.visibilityButton.classList.toggle('is-hidden', !visible);
+  entry.visibilityButton.title = visible
+    ? 'Visible – click to hide this component'
+    : 'Hidden – click to reveal this component';
+  entry.visibilityButton.setAttribute('aria-pressed', String(visible));
+  entry.visibilityButton.setAttribute(
+    'aria-label',
+    `${visible ? 'Hide' : 'Reveal'} ${entry.group.name || entry.group.userData.def}`
+  );
+}
+
+function refreshVisibilityIndicators() {
+  for (const entry of componentTreeEntries.values()) {
+    updateVisibilityIndicator(entry);
+  }
+}
+
+function setComponentVisibility(group, visible) {
+  group.visible = visible;
+
+  const entry = componentTreeEntries.get(group.userData?.def);
+  if (entry) updateVisibilityIndicator(entry);
+}
+
+function showAllComponents() {
+  for (const entry of componentTreeEntries.values()) {
+    setComponentVisibility(entry.group, true);
+  }
+
+  visibilitySnapshot = null;
+  updateVisibilityControls();
+}
+
+function isWithinComponent(group, ancestor) {
+  let current = group;
+
+  while (current) {
+    if (current === ancestor) return true;
+    current = current.parent;
+  }
+
+  return false;
+}
+
+function isolateSelectedComponent() {
+  if (!selectedComponentGroup) return;
+
+  if (!visibilitySnapshot) {
+    visibilitySnapshot = new Map();
+
+    for (const entry of componentTreeEntries.values()) {
+      visibilitySnapshot.set(entry.group, entry.group.visible);
+    }
+  }
+
+  for (const entry of componentTreeEntries.values()) {
+    const group = entry.group;
+
+    const isSelectedBranch =
+      isWithinComponent(selectedComponentGroup, group) ||
+      isWithinComponent(group, selectedComponentGroup);
+
+    setComponentVisibility(group, isSelectedBranch);
+  }
+
+  updateVisibilityControls();
+}
+
+function restoreVisibility() {
+  if (!visibilitySnapshot) return;
+
+  for (const [group, visible] of visibilitySnapshot) {
+    group.visible = visible;
+  }
+
+  visibilitySnapshot = null;
+  refreshVisibilityIndicators();
+  updateVisibilityControls();
+}
+
+showAllButton.addEventListener('click', showAllComponents);
+isolateButton.addEventListener('click', isolateSelectedComponent);
+restoreVisibilityButton.addEventListener('click', restoreVisibility);
 
 function showComponentProperties(group) {
   const panel = document.getElementById('properties');
@@ -372,6 +558,9 @@ function highlightComponent(group) {
 function selectComponent(group) {
   if (!group?.userData?.def) return;
 
+  selectedComponentGroup = group;
+  updateVisibilityControls();
+
   const entry = componentTreeEntries.get(group.userData.def);
 
   if (selectedTreeRow) {
@@ -402,6 +591,9 @@ function renderComponentTree(model) {
   container.replaceChildren();
   componentTreeEntries.clear();
   selectedTreeRow = null;
+  selectedComponentGroup = null;
+  visibilitySnapshot = null;
+  updateVisibilityControls();
   clearComponentHighlight();
 
   const componentGroups = model.children.filter(
@@ -433,8 +625,10 @@ function renderComponentTree(model) {
     label.textContent = group.name || group.userData.def;
     label.title = group.userData.def;
 
-    row.append(toggle, label);
-    node.appendChild(row);
+    const visibilityButton = document.createElement('button');
+    visibilityButton.type = 'button';
+    visibilityButton.className = 'tree-visibility';
+    visibilityButton.textContent = group.visible ? '◉' : '○';
 
     const childContainer = document.createElement('div');
     childContainer.className = 'tree-children';
@@ -445,11 +639,21 @@ function renderComponentTree(model) {
       label,
       node,
       toggle,
+      visibilityButton,
       childContainer,
       parent: parentEntry
     };
 
     componentTreeEntries.set(group.userData.def, entry);
+    updateVisibilityIndicator(entry);
+
+    visibilityButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      setComponentVisibility(group, !group.visible);
+    });
+
+    row.append(toggle, label, visibilityButton);
+    node.appendChild(row);
 
     for (const child of children) {
       childContainer.appendChild(
@@ -480,6 +684,8 @@ function renderComponentTree(model) {
   count.className = 'tree-count';
   count.textContent = `${model.userData.componentCount} components`;
   container.appendChild(count);
+  refreshVisibilityIndicators();
+  updateVisibilityControls();
 }
 
 // VIEWPORT COMPONENT PICKING
