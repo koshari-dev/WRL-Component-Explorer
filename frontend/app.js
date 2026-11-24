@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { buildComponentScene } from './scene-engine.js';
+import { MeasurementTool } from './measurement.js';
 const viewport = document.getElementById('viewport');
 
 const scene = new THREE.Scene();
@@ -324,58 +324,20 @@ initialiseWorkingDirectory();
 
 console.log('WRL Component Explorer viewport initialised');
 
-document.getElementById('loadTestObj').addEventListener('click', async () => {
-  const status = document.getElementById('viewportStatus');
-  status.textContent = 'Loading Oil Sump Pan...';
-
-  try {
-    const objText = await window.wrlExplorer.loadTestObj();
-    const loader = new OBJLoader();
-    const model = loader.parse(objText);
-
-    model.traverse((item) => {
-      if (item.isMesh) {
-        item.geometry.computeVertexNormals();
-        item.material = new THREE.MeshStandardMaterial({
-          color: 0x9eabb8,
-          metalness: 0.35,
-          roughness: 0.55
-        });
-      }
-    });
-
-    if (loadedModel) scene.remove(loadedModel);
-    loadedModel = model;
-    scene.add(model);
-
-    const bounds = new THREE.Box3().setFromObject(model);
-    const size = bounds.getSize(new THREE.Vector3());
-    const centre = bounds.getCenter(new THREE.Vector3());
-    model.position.sub(centre);
-
-    const largest = Math.max(size.x, size.y, size.z);
-    camera.position.set(largest * 1.8, largest * 1.5, largest * 2);
-    camera.near = largest / 1000;
-    camera.far = largest * 100;
-    camera.updateProjectionMatrix();
-
-    controls.target.set(0, 0, 0);
-    controls.update();
-
-    status.textContent = 'Oil Sump Pan loaded successfully';
-    document.getElementById('sourceInfo').textContent =
-      `Oil Sump Pan\nDimensions: ${size.x.toFixed(3)} × ${size.y.toFixed(3)} × ${size.z.toFixed(3)} m`;
-  } catch (error) {
-    status.textContent = 'OBJ loading failed: ' + error.message;
-    console.error(error);
-  }
-});
 
 
 
 // COMPONENT HIERARCHY TREE AND SELECTION
 let selectedTreeRow = null;
 let selectedComponentGroup = null;
+
+const measurementTool = new MeasurementTool({
+  scene,
+  camera,
+  renderer,
+  getModel: () => loadedModel,
+  getSelectedGroup: () => selectedComponentGroup
+});
 let componentTreeEntries = new Map();
 let highlightedMaterials = [];
 let visibilitySnapshot = null;
@@ -578,7 +540,19 @@ function selectComponent(group) {
 
     entry.label.classList.add('selected');
     selectedTreeRow = entry.label;
-    entry.label.scrollIntoView({ block: 'nearest' });
+    // Keep hierarchy scrolling inside the left panel.
+    // scrollIntoView() can otherwise move the entire application body.
+    const panel = entry.label.closest('.left-panel');
+    if (panel) {
+      const labelRect = entry.label.getBoundingClientRect();
+      const panelRect = panel.getBoundingClientRect();
+
+      if (labelRect.top < panelRect.top) {
+        panel.scrollTop -= panelRect.top - labelRect.top;
+      } else if (labelRect.bottom > panelRect.bottom) {
+        panel.scrollTop += labelRect.bottom - panelRect.bottom;
+      }
+    }
   }
 
   showComponentProperties(group);
@@ -712,10 +686,16 @@ renderer.domElement.addEventListener('pointerup', (event) => {
   const start = componentPointerDown;
   componentPointerDown = null;
 
-  if (Math.hypot(
+  // Ignore orbit/pan drags; only process a short primary-button click.
+  if (event.button !== 0 || Math.hypot(
     event.clientX - start.x,
     event.clientY - start.y
   ) > 5) return;
+
+  if (measurementTool.active) {
+    measurementTool.handlePointerUp(event);
+    return;
+  }
 
   if (!loadedModel?.userData?.componentCount) return;
 
@@ -774,6 +754,7 @@ async function buildAndDisplayComponentScene() {
       scene.remove(loadedModel);
     }
 
+    measurementTool.clear();
     loadedModel = model;
     scene.add(model);
     renderComponentTree(model);

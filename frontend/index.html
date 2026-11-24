@@ -20,7 +20,6 @@
       <button id="selectWorkingDirectory">Working Folder</button>
       <span id="workingDirectoryStatus" title="No working directory selected">Not set</span>
       <button id="resetView">Reset View</button>
-      <button id="loadTestObj">Load Test OBJ</button>
       <button id="loadSharedGeometry">Build Component Scene</button>
       <span id="fileStatus">No source loaded</span>
     </div>
@@ -90,8 +89,28 @@
         <div class="empty-message">Select a component</div>
       </div>
       <div class="panel-heading measurement-heading">MEASUREMENTS</div>
-      <div id="measurements" class="properties">
-        <div class="empty-message">No component selected</div>
+      <div id="measurements" class="measurement-panel">
+        <div class="measurement-tools">
+          <button id="measureDistance" type="button">Distance</button>
+          <button id="measureDimensions" type="button">Dimensions</button>
+        </div>
+        <label class="measurement-unit-label" for="measurementUnit">Display units</label>
+        <select id="measurementUnit">
+          <option value="model">Model units</option>
+          <option value="mm">Millimetres (assume WRL units are mm)</option>
+          <option value="cm">Centimetres (assume WRL units are cm)</option>
+          <option value="m">Metres (assume WRL units are m)</option>
+          <option value="in">Inches (assume WRL units are inches)</option>
+        </select>
+        <div id="measurementStatus" class="measurement-status">
+          Select a measurement mode
+        </div>
+        <div id="measurementList" class="measurement-list">
+          <div class="empty-message">No measurements yet</div>
+        </div>
+        <button id="clearMeasurements" class="clear-measurements" type="button">
+          Clear All Measurements
+        </button>
       </div>
     </aside>
   </main>
