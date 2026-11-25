@@ -37,6 +37,35 @@ scene.add(grid);
 const axes = new THREE.AxesHelper(0.5);
 scene.add(axes);
 let loadedModel = null;
+let originalWrlOrigin = null;
+const axisOriginSelect = document.getElementById('axisOrigin');
+
+function updateAxesOrigin() {
+  const selectedOption = axisOriginSelect.value;
+  const selectedOptionElement = axisOriginSelect.querySelector('option[value="selected"]');
+  const originalOptionElement = axisOriginSelect.querySelector('option[value="original"]');
+  const newTarget = new THREE.Vector3();
+
+  selectedOptionElement.disabled = !selectedComponentGroup;
+  originalOptionElement.disabled = !loadedModel || !originalWrlOrigin;
+
+  if (selectedOption === 'selected' && selectedComponentGroup) {
+    const bounds = new THREE.Box3().setFromObject(selectedComponentGroup);
+    if (!bounds.isEmpty()) bounds.getCenter(newTarget);
+  } else if (selectedOption === 'original' && originalWrlOrigin) {
+    newTarget.copy(originalWrlOrigin);
+  } else if (selectedOption === 'selected') {
+    axisOriginSelect.value = 'assembly';
+  }
+
+  const targetShift = newTarget.clone().sub(controls.target);
+  camera.position.add(targetShift);
+  controls.target.copy(newTarget);
+  axes.position.copy(newTarget);
+  controls.update();
+}
+
+axisOriginSelect.addEventListener('change', updateAxesOrigin);
 
 function resize() {
   const width = viewport.clientWidth;
@@ -147,9 +176,10 @@ function animate() {
 animate();
 
 document.getElementById('resetView').addEventListener('click', () => {
+  axisOriginSelect.value = 'assembly';
   camera.position.set(2, 2, 3);
   controls.target.set(0, 0, 0);
-  controls.update();
+  updateAxesOrigin();
 });
 
 function formatProgressElapsed(seconds) {
@@ -557,6 +587,7 @@ function selectComponent(group) {
 
   showComponentProperties(group);
   highlightComponent(group);
+  updateAxesOrigin();
 }
 
 function renderComponentTree(model) {
@@ -569,6 +600,7 @@ function renderComponentTree(model) {
   visibilitySnapshot = null;
   updateVisibilityControls();
   clearComponentHighlight();
+  updateAxesOrigin();
 
   const componentGroups = model.children.filter(
     child => child.userData?.def
@@ -771,6 +803,8 @@ async function buildAndDisplayComponentScene() {
     const largest = Math.max(size.x, size.y, size.z);
 
     model.position.sub(centre);
+    model.updateMatrixWorld(true);
+    originalWrlOrigin = model.localToWorld(new THREE.Vector3(0, 0, 0)).clone();
 
     camera.position.set(
       largest * 1.8,
@@ -783,7 +817,7 @@ async function buildAndDisplayComponentScene() {
     camera.updateProjectionMatrix();
 
     controls.target.set(0, 0, 0);
-    controls.update();
+    updateAxesOrigin();
 
     const stats = result.stats;
 

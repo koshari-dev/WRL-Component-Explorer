@@ -54,6 +54,14 @@
     <section class="viewport-panel">
       <div class="viewport-heading">
         <span>3D VIEWPORT</span>
+        <label class="axis-origin-control" for="axisOrigin">
+          Axis Origin
+          <select id="axisOrigin">
+            <option value="assembly">Assembly Centre</option>
+            <option value="selected" disabled>Selected Component</option>
+            <option value="original" disabled>Original WRL Origin</option>
+          </select>
+        </label>
         <span id="viewportStatus">Waiting for model</span>
       </div>
 
