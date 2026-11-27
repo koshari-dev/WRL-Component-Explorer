@@ -10,6 +10,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const execFileAsync = promisify(execFile);
 
+function getBackendDirectory() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'backend')
+    : path.join(__dirname, 'backend');
+}
+
 // Active per-WRL workspace. Null means use the original exports directory.
 let activeWorkspaceExports = null;
 
@@ -71,7 +77,11 @@ ipcMain.handle('select-wrl', async () => {
 });
 
 ipcMain.handle('load-test-obj', async () => {
-  return await fs.readFile(path.join(__dirname, 'exports', 'oil_sump_pan.obj'), 'utf8');
+  const objPath = app.isPackaged
+    ? path.join(app.getPath('temp'), 'wrl-component-explorer', 'oil_sump_pan.obj')
+    : path.join(__dirname, 'exports', 'oil_sump_pan.obj');
+
+  return await fs.readFile(objPath, 'utf8');
 });
 ipcMain.handle('load-geometry-catalogue', async () => {
   return await fs.readFile(
@@ -358,7 +368,7 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
   const manifest = path.join(exportsDir, 'geometry_manifest.json');
 
   const python = '/usr/bin/python3';
-  const backend = path.join(__dirname, 'backend');
+  const backend = getBackendDirectory();
 
   const run = async (script, args, stageIndex) => {
     const stageName = stageNames[stageIndex - 1];
@@ -608,16 +618,20 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
 
 ipcMain.handle('extract-oil-pan', async (_event, sourcePath) => {
   const staticPath = path.join(app.getPath('temp'), 'wrl-component-explorer-static.wrl');
-  const objPath = path.join(__dirname, 'exports', 'oil_sump_pan.obj');
+  const objPath = app.isPackaged
+    ? path.join(app.getPath('temp'), 'wrl-component-explorer', 'oil_sump_pan.obj')
+    : path.join(__dirname, 'exports', 'oil_sump_pan.obj');
+
+  await fs.mkdir(path.dirname(objPath), { recursive: true });
 
   await execFileAsync('python3', [
-    path.join(__dirname, 'backend', 'preprocess_wrl.py'),
+    path.join(getBackendDirectory(), 'preprocess_wrl.py'),
     sourcePath,
     staticPath
   ]);
 
   await execFileAsync('python3', [
-    path.join(__dirname, 'backend', 'export_oil_pan.py'),
+    path.join(getBackendDirectory(), 'export_oil_pan.py'),
     staticPath,
     objPath
   ]);
