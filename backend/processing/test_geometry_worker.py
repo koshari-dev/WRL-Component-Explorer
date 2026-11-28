@@ -1,0 +1,346 @@
+"""Synthetic tests for checkpointed INLINE and shared geometry export."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from backend.processing.geometry_worker import run_geometry_job
+from backend.processing.job_manager import JobManager
+
+
+class GeometryWorkerTests(unittest.TestCase):
+    def test_inline_and_shared_export_and_resume(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+
+            source = root / "source.wrl"
+            source.write_text(
+                """
+                DEF inlinePart ObjectVM {
+                    geometry IndexedFaceSet {
+                        coord Coordinate {
+                            point [
+                                0 0 0,
+                                1 0 0,
+                                0 1 0
+                            ]
+                        }
+                        coordIndex [0 1 2 -1]
+                    }
+                }
+
+                Shape {
+                    geometry DEF sharedMesh IndexedFaceSet {
+                        coord Coordinate {
+                            point [
+                                0 0 0,
+                                2 0 0,
+                                0 2 0
+                            ]
+                        }
+                        coordIndex [0 1 2 -1]
+                    }
+                }
+                """,
+                encoding="utf-8",
+            )
+
+            inventory = root / "inventory.json"
+            inventory.write_text(
+                json.dumps([
+                    {
+                        "def": "inlinePart",
+                        "geometry_type": "INLINE",
+                    }
+                ]),
+                encoding="utf-8",
+            )
+
+            catalogue = root / "catalogue.json"
+            catalogue.write_text(
+                json.dumps({
+                    "geometries": {
+                        "sharedMesh": {
+                            "node_type": "IndexedFaceSet",
+                            "instance_count": 2,
+                        }
+                    }
+                }),
+                encoding="utf-8",
+            )
+
+            job = JobManager.create(
+                root / "job",
+                source,
+                {"test": "synthetic"},
+            )
+
+            events = []
+
+            result = run_geometry_job(
+                job,
+                source,
+                inventory,
+                catalogue,
+                progress_callback=events.append,
+            )
+
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["total"], 2)
+            self.assertEqual(result["completed"], 2)
+            self.assertEqual(result["failed"], 0)
+
+            inline_obj = root / "job/resources/inline_inlinePart.obj"
+            shared_obj = root / "job/resources/sharedMesh.obj"
+
+            self.assertTrue(inline_obj.is_file())
+            self.assertTrue(shared_obj.is_file())
+            self.assertIn("f 1 2 3", inline_obj.read_text())
+            self.assertIn("f 1 2 3", shared_obj.read_text())
+            self.assertEqual(len(events), 2)
+
+            # Re-running the same job must skip both verified resources.
+            resumed = run_geometry_job(
+                JobManager(root / "job"),
+                source,
+                inventory,
+                catalogue,
+            )
+
+            self.assertEqual(resumed["status"], "completed")
+            self.assertEqual(resumed["skipped"], 2)
+            self.assertEqual(resumed["completed"], 2)
+
+    def test_rejects_changed_source(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source.wrl"
+            source.write_text("# original\n", encoding="utf-8")
+
+            job = JobManager.create(
+                root / "job",
+                source,
+            )
+
+            source.write_text("# changed\n", encoding="utf-8")
+
+            inventory = root / "inventory.json"
+            inventory.write_text("[]", encoding="utf-8")
+
+            catalogue = root / "catalogue.json"
+            catalogue.write_text(
+                '{"geometries": {}}',
+                encoding="utf-8",
+            )
+
+            with self.assertRaises(ValueError):
+                run_geometry_job(
+                    job,
+                    source,
+                    inventory,
+                    catalogue,
+                )
+
+
+    def _make_two_resource_fixture(self, root):
+        source = root / "source.wrl"
+        source.write_text(
+            """
+            DEF inlinePart ObjectVM {
+                geometry IndexedFaceSet {
+                    coord Coordinate {
+                        point [0 0 0, 1 0 0, 0 1 0]
+                    }
+                    coordIndex [0 1 2 -1]
+                }
+            }
+
+            Shape {
+                geometry DEF sharedMesh IndexedFaceSet {
+                    coord Coordinate {
+                        point [0 0 0, 2 0 0, 0 2 0]
+                    }
+                    coordIndex [0 1 2 -1]
+                }
+            }
+            """,
+            encoding="utf-8",
+        )
+
+        inventory = root / "inventory.json"
+        inventory.write_text(
+            json.dumps([
+                {
+                    "def": "inlinePart",
+                    "geometry_type": "INLINE",
+                }
+            ]),
+            encoding="utf-8",
+        )
+
+        catalogue = root / "catalogue.json"
+        catalogue.write_text(
+            json.dumps({
+                "geometries": {
+                    "sharedMesh": {
+                        "node_type": "IndexedFaceSet",
+                        "instance_count": 1,
+                    }
+                }
+            }),
+            encoding="utf-8",
+        )
+
+        manager = JobManager.create(
+            root / "job",
+            source,
+            {"test": "indexed-reader-safety"},
+        )
+
+        return source, inventory, catalogue, manager
+
+    def test_worker_does_not_read_entire_source_as_text(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, inventory, catalogue, manager = (
+                self._make_two_resource_fixture(root)
+            )
+
+            original_read_text = Path.read_text
+
+            def guarded_read_text(path, *args, **kwargs):
+                if path.resolve() == source.resolve():
+                    raise AssertionError(
+                        "Worker attempted to read the entire WRL as text"
+                    )
+                return original_read_text(path, *args, **kwargs)
+
+            with patch.object(Path, "read_text", guarded_read_text):
+                result = run_geometry_job(
+                    manager,
+                    source,
+                    inventory,
+                    catalogue,
+                )
+
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["completed"], 2)
+            self.assertTrue(
+                (root / "job/resources/inline_inlinePart.obj").is_file()
+            )
+            self.assertTrue(
+                (root / "job/resources/sharedMesh.obj").is_file()
+            )
+
+    def test_rejects_inventory_component_missing_from_index(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+
+            source = root / "source.wrl"
+            source.write_text(
+                """
+                DEF actualPart ObjectVM {
+                    geometry IndexedFaceSet {
+                        coord Coordinate {
+                            point [0 0 0, 1 0 0, 0 1 0]
+                        }
+                        coordIndex [0 1 2 -1]
+                    }
+                }
+                """,
+                encoding="utf-8",
+            )
+
+            inventory = root / "inventory.json"
+            inventory.write_text(
+                json.dumps([
+                    {
+                        "def": "missingPart",
+                        "geometry_type": "INLINE",
+                    }
+                ]),
+                encoding="utf-8",
+            )
+
+            catalogue = root / "catalogue.json"
+            catalogue.write_text(
+                '{"geometries": {}}',
+                encoding="utf-8",
+            )
+
+            manager = JobManager.create(
+                root / "job",
+                source,
+                {"test": "missing-index-entry"},
+            )
+
+            with self.assertRaisesRegex(
+                ValueError,
+                "Indexed source block missing for inline:missingPart",
+            ):
+                run_geometry_job(
+                    manager,
+                    source,
+                    inventory,
+                    catalogue,
+                )
+
+            self.assertEqual(manager.status()["status"], "failed")
+            self.assertEqual(manager.status()["resources"], {})
+            resources_dir = root / "job/resources"
+            exported_files = [
+                item for item in resources_dir.rglob("*")
+                if item.is_file()
+            ]
+            self.assertEqual(exported_files, [])
+
+    def test_detects_source_change_between_indexed_reads(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, inventory, catalogue, manager = (
+                self._make_two_resource_fixture(root)
+            )
+
+            def modify_source_after_first_export(event):
+                if event["completed"] == 1:
+                    original = source.read_bytes()
+                    changed = original.replace(
+                        b"inlinePart",
+                        b"inlineXart",
+                        1,
+                    )
+                    self.assertNotEqual(original, changed)
+                    self.assertEqual(len(original), len(changed))
+                    source.write_bytes(changed)
+
+            with self.assertRaisesRegex(
+                ValueError,
+                "Source file changed after reader verification",
+            ):
+                run_geometry_job(
+                    manager,
+                    source,
+                    inventory,
+                    catalogue,
+                    progress_callback=modify_source_after_first_export,
+                )
+
+            state = manager.status()
+            self.assertEqual(state["status"], "failed")
+
+            # The first completed export remains safely committed.
+            self.assertTrue(
+                (root / "job/resources/inline_inlinePart.obj").is_file()
+            )
+
+            # The second export must not be committed.
+            self.assertFalse(
+                (root / "job/resources/sharedMesh.obj").exists()
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
