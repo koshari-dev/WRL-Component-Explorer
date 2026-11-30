@@ -21,6 +21,7 @@
       <span id="workingDirectoryStatus" title="No working directory selected">Not set</span>
       <button id="resetView">Reset View</button>
       <button id="loadSharedGeometry">Build Component Scene</button>
+      <button id="closeTopic" type="button" disabled>Close Topic</button>
       <span id="fileStatus">No source loaded</span>
     </div>
   </header>
@@ -31,6 +32,20 @@
       <div id="sourceInfo" class="source-info">
         No WRL file selected
       </div>
+      <div class="panel-heading object-index-heading">OBJECT INDEX</div>
+      <div class="object-index">
+        <input
+          id="objectIndexSearch"
+          type="search"
+          placeholder="Search component name or GRA number..."
+          autocomplete="off"
+          disabled
+        >
+        <div id="objectIndexResults" class="object-index-results">
+          <div class="empty-message">Build a component scene to search</div>
+        </div>
+      </div>
+
       <div class="panel-heading component-heading">COMPONENT HIERARCHY</div>
       <div class="visibility-toolbar">
         <button id="showAllComponents" type="button">Show All</button>

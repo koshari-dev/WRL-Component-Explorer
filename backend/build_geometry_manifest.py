@@ -38,6 +38,7 @@ manifest = {
     "geometry_resource_count": 0,
     "components_with_geometry": 0,
     "components_without_geometry": 0,
+    "unsupported_components": [],
     "resources": {},
     "components": {}
 }
@@ -63,17 +64,23 @@ for component in components:
     shared = False
 
     if geometry_type == "INLINE":
-        geometry_id = component_id
-        safe_id = quote(component_id, safe="._-")
-        filename = f"geometries/inline_{safe_id}.obj"
+        if component.get("geometry_node_type") == "IndexedFaceSet":
+            geometry_id = component_id
+            safe_id = quote(component_id, safe="._-")
+            filename = f"geometries/inline_{safe_id}.obj"
 
-        manifest["resources"][geometry_id] = {
-            "geometry_id": geometry_id,
-            "node_type": component.get("geometry_node_type"),
-            "filename": filename,
-            "shared": False,
-            "instance_count": 1
-        }
+            manifest["resources"][geometry_id] = {
+                "geometry_id": geometry_id,
+                "node_type": component.get("geometry_node_type"),
+                "filename": filename,
+                "shared": False,
+                "instance_count": 1
+            }
+        else:
+            manifest["unsupported_components"].append({
+                "component_def": component_id,
+                "node_type": component.get("geometry_node_type")
+            })
 
     elif geometry_type == "DEF":
         geometry_id = component.get("geometry_def")

@@ -17,7 +17,11 @@ from backend.export_inline_geometries import (
 )
 from backend.export_shared_geometries import export_geometry
 from backend.processing.job_manager import JobManager, worker_lease
-from backend.processing.source_indexer import build_index
+from backend.processing.source_indexer import (
+    build_index,
+    load_index,
+    write_index,
+)
 from backend.processing.source_reader import IndexedSourceReader
 
 
@@ -98,8 +102,21 @@ def run_geometry_job(
             job_state = manager.status()
             expected_hash = job_state["source"]["sha256"]
 
-            # Build a bounded-memory byte index of this exact source.
-            source_index = build_index(source)
+            # Reuse a verified byte index, rebuilding it when stale or invalid.
+            index_cache = manager.job_dir / "source-index.json"
+
+            try:
+                source_index = load_index(source, index_cache)
+            except (OSError, ValueError):
+                source_index = build_index(source)
+
+                if source_index["source"]["sha256"] != expected_hash:
+                    raise ValueError(
+                        "Source WRL does not match the fingerprint "
+                        "recorded for this job"
+                    )
+
+                write_index(source_index, index_cache)
 
             if source_index["source"]["sha256"] != expected_hash:
                 raise ValueError(

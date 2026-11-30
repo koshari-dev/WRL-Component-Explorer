@@ -252,9 +252,114 @@ def build_index(source: Path) -> dict:
     }
 
 
+def load_index(source: Path, cache_path: Path) -> dict:
+    """Load a cached index only when its source and structure are valid."""
+    source = Path(source).resolve()
+    cache_path = Path(cache_path)
+
+    if cache_path.is_symlink() or not cache_path.is_file():
+        raise ValueError("Source index cache is missing or unsafe")
+
+    with cache_path.open("r", encoding="utf-8") as stream:
+        index = json.load(stream)
+
+    if (
+        not isinstance(index, dict)
+        or isinstance(index.get("schema_version"), bool)
+        or not isinstance(index.get("schema_version"), int)
+        or index.get("schema_version") != 1
+    ):
+        raise ValueError("Unsupported source index schema")
+
+    source_info = index.get("source")
+    if not isinstance(source_info, dict):
+        raise ValueError("Invalid source index fingerprint")
+
+    if source_info.get("path") != str(source):
+        raise ValueError("Cached index refers to a different source")
+
+    fingerprint = file_fingerprint(source)
+    if (
+        source_info.get("size") != fingerprint["size"]
+        or source_info.get("sha256") != fingerprint["sha256"]
+    ):
+        raise ValueError("Cached index source fingerprint does not match")
+
+    entries = index.get("entries")
+    counts = index.get("counts")
+
+    if not isinstance(entries, list) or not isinstance(counts, dict):
+        raise ValueError("Invalid source index contents")
+
+    seen = set()
+    previous_offset = -1
+    actual_counts = {"inline": 0, "shared": 0}
+
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("Invalid source index entry")
+
+        kind = entry.get("kind")
+        identifier = entry.get("id")
+        node_type = entry.get("node_type")
+
+        if (
+            not isinstance(kind, str)
+            or kind not in actual_counts
+            or not isinstance(identifier, str)
+            or not identifier
+            or node_type != (
+                "ObjectVM" if kind == "inline" else "IndexedFaceSet"
+            )
+        ):
+            raise ValueError("Invalid source index entry identity")
+
+        identity = (kind, identifier)
+        if identity in seen:
+            raise ValueError("Duplicate source index entry")
+        seen.add(identity)
+
+        fields = ("offset", "length", "block_offset", "block_length")
+        values = [entry.get(field) for field in fields]
+
+        if any(
+            not isinstance(value, int) or isinstance(value, bool)
+            for value in values
+        ):
+            raise ValueError("Invalid source index byte range")
+
+        offset, length, block_offset, block_length = values
+        source_size = fingerprint["size"]
+
+        if (
+            offset < 0
+            or length <= 0
+            or block_offset < offset
+            or block_length <= 0
+            or offset + length > source_size
+            or block_offset + block_length > source_size
+            or offset + length != block_offset + block_length
+            or offset <= previous_offset
+        ):
+            raise ValueError("Invalid or unordered source index byte range")
+
+        previous_offset = offset
+        actual_counts[kind] += 1
+
+    expected_counts = {**actual_counts, "total": len(entries)}
+    if counts != expected_counts:
+        raise ValueError("Source index counts do not match its entries")
+
+    return index
+
+
 def write_index(index: dict, output: Path) -> None:
-    output = Path(output).resolve()
+    output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
+    output = output.parent.resolve() / output.name
+
+    if output.is_symlink():
+        raise ValueError("Refusing to replace a symlinked index cache")
 
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{output.name}.",

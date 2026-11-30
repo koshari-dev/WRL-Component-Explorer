@@ -128,6 +128,74 @@ button:hover {
   margin-top: 10px;
 }
 
+/* Object Index */
+.object-index {
+  padding: 10px;
+  border-bottom: 1px solid #303b48;
+}
+
+#objectIndexSearch {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #435365;
+  border-radius: 4px;
+  outline: none;
+  background: #151a21;
+  color: #dce3eb;
+  font: inherit;
+}
+
+#objectIndexSearch:focus {
+  border-color: #438bc9;
+}
+
+#objectIndexSearch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.object-index-results {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 6px;
+}
+
+.object-index-result {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  margin-top: 3px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #c0ccd8;
+  text-align: left;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.object-index-result:hover {
+  background: #293746;
+}
+
+.object-index-result strong,
+.object-index-result span {
+  display: block;
+}
+
+.object-index-result span {
+  margin-top: 3px;
+  color: #8194a8;
+  font-size: 10px;
+}
+
+.object-index-message {
+  padding: 7px 3px;
+  color: #8192a4;
+  font-size: 11px;
+}
+
 .component-tree {
   padding: 10px;
 }

@@ -37,6 +37,7 @@ scene.add(grid);
 const axes = new THREE.AxesHelper(0.5);
 scene.add(axes);
 let loadedModel = null;
+let loadedGeometryCache = null;
 let originalWrlOrigin = null;
 const axisOriginSelect = document.getElementById('axisOrigin');
 
@@ -369,6 +370,10 @@ const measurementTool = new MeasurementTool({
   getSelectedGroup: () => selectedComponentGroup
 });
 let componentTreeEntries = new Map();
+let objectIndexGroups = [];
+
+const objectIndexSearch = document.getElementById('objectIndexSearch');
+const objectIndexResults = document.getElementById('objectIndexResults');
 let highlightedMaterials = [];
 let visibilitySnapshot = null;
 
@@ -590,6 +595,77 @@ function selectComponent(group) {
   updateAxesOrigin();
 }
 
+function renderObjectIndexResults(query = '') {
+  objectIndexResults.replaceChildren();
+
+  const searchTerm = query.trim().toLocaleLowerCase();
+
+  if (!searchTerm) {
+    const message = document.createElement('div');
+    message.className = 'object-index-message';
+    message.textContent = 'Type a component name or GRA number';
+    objectIndexResults.appendChild(message);
+    return;
+  }
+
+  const matches = objectIndexGroups.filter(group => {
+    const searchableValues = [
+      group.name,
+      ...Object.values(group.userData || {})
+    ];
+
+    return searchableValues.some(value =>
+      value !== null &&
+      value !== undefined &&
+      String(value).toLocaleLowerCase().includes(searchTerm)
+    );
+  });
+
+  if (!matches.length) {
+    const message = document.createElement('div');
+    message.className = 'object-index-message';
+    message.textContent = 'No matching components';
+    objectIndexResults.appendChild(message);
+    return;
+  }
+
+  const visibleMatches = matches.slice(0, 60);
+
+  for (const group of visibleMatches) {
+    const result = document.createElement('button');
+    result.type = 'button';
+    result.className = 'object-index-result';
+
+    const name = document.createElement('strong');
+    name.textContent =
+      group.userData?.componentName || group.name || 'Unnamed component';
+
+    const def = document.createElement('span');
+    def.textContent = group.userData.def;
+
+    result.append(name, def);
+    result.addEventListener('click', () => selectComponent(group));
+    objectIndexResults.appendChild(result);
+  }
+
+  if (matches.length > visibleMatches.length) {
+    const message = document.createElement('div');
+    message.className = 'object-index-message';
+    message.textContent =
+      `Showing ${visibleMatches.length} of ${matches.length} matches. Refine your search.`;
+    objectIndexResults.appendChild(message);
+  } else {
+    const message = document.createElement('div');
+    message.className = 'object-index-message';
+    message.textContent = `${matches.length} matching component${matches.length === 1 ? '' : 's'}`;
+    objectIndexResults.appendChild(message);
+  }
+}
+
+objectIndexSearch.addEventListener('input', () => {
+  renderObjectIndexResults(objectIndexSearch.value);
+});
+
 function renderComponentTree(model) {
   const container = document.getElementById('componentTree');
 
@@ -605,6 +681,26 @@ function renderComponentTree(model) {
   const componentGroups = model.children.filter(
     child => child.userData?.def
   );
+
+  objectIndexGroups = [];
+
+  function collectObjectIndexGroups(group) {
+    objectIndexGroups.push(group);
+
+    for (const child of group.children) {
+      if (child.userData?.def) {
+        collectObjectIndexGroups(child);
+      }
+    }
+  }
+
+  for (const group of componentGroups) {
+    collectObjectIndexGroups(group);
+  }
+
+  objectIndexSearch.value = '';
+  objectIndexSearch.disabled = false;
+  renderObjectIndexResults();
 
   function createNode(group, depth, parentEntry = null) {
     const children = group.children.filter(
@@ -762,10 +858,41 @@ renderer.domElement.addEventListener('pointerup', (event) => {
   if (group) selectComponent(group);
 });
 
+function disposeComponentScene(model, geometryCache) {
+  if (!model) return;
+
+  const materials = new Set();
+
+  model.traverse(child => {
+    if (!child.isMesh || !child.material) return;
+
+    const meshMaterials = Array.isArray(child.material)
+      ? child.material
+      : [child.material];
+
+    for (const material of meshMaterials) {
+      materials.add(material);
+    }
+  });
+
+  for (const material of materials) {
+    material.dispose();
+  }
+
+  if (geometryCache) {
+    for (const geometry of geometryCache.values()) {
+      geometry?.dispose?.();
+    }
+
+    geometryCache.clear();
+  }
+}
+
 // COMPONENT SCENE BUILDER
 async function buildAndDisplayComponentScene() {
   const status = document.getElementById('viewportStatus');
   const button = document.getElementById('loadSharedGeometry');
+  const closeButton = document.getElementById('closeTopic');
   const sourceInfo = document.getElementById('sourceInfo');
 
   button.disabled = true;
@@ -781,22 +908,27 @@ async function buildAndDisplayComponentScene() {
     });
 
     const model = result.root;
+    const bounds = new THREE.Box3().setFromObject(model);
 
+    if (bounds.isEmpty()) {
+      disposeComponentScene(model, result.geometryCache);
+      throw new Error('The component scene contains no visible geometry');
+    }
+
+    // Keep the existing scene until the replacement has valid geometry.
     if (loadedModel) {
       scene.remove(loadedModel);
+      clearComponentHighlight();
+      disposeComponentScene(loadedModel, loadedGeometryCache);
     }
 
     measurementTool.clear();
     loadedModel = model;
+    loadedGeometryCache = result.geometryCache;
     scene.add(model);
     renderComponentTree(model);
 
     // Centre the complete component assembly for viewing.
-    const bounds = new THREE.Box3().setFromObject(model);
-
-    if (bounds.isEmpty()) {
-      throw new Error('The component scene contains no visible geometry');
-    }
 
     const size = bounds.getSize(new THREE.Vector3());
     const centre = bounds.getCenter(new THREE.Vector3());
@@ -843,8 +975,69 @@ async function buildAndDisplayComponentScene() {
     throw error;
   } finally {
     button.disabled = false;
+    closeButton.disabled = !loadedModel;
   }
 }
+
+function closeCurrentTopic() {
+  if (!loadedModel) return;
+
+  const model = loadedModel;
+  const geometryCache = loadedGeometryCache;
+
+  scene.remove(model);
+
+  measurementTool.clear();
+  clearComponentHighlight();
+  disposeComponentScene(model, geometryCache);
+
+  loadedModel = null;
+  loadedGeometryCache = null;
+  originalWrlOrigin = null;
+
+  selectedComponentGroup = null;
+  selectedTreeRow = null;
+  visibilitySnapshot = null;
+
+  componentTreeEntries.clear();
+  objectIndexGroups = [];
+
+  objectIndexSearch.value = '';
+  objectIndexSearch.disabled = true;
+
+  objectIndexResults.replaceChildren();
+
+  const indexMessage = document.createElement('div');
+  indexMessage.className = 'object-index-message';
+  indexMessage.textContent = 'Build a component scene to search';
+  objectIndexResults.appendChild(indexMessage);
+
+  document.getElementById('componentTree').replaceChildren();
+
+  const properties = document.getElementById('properties');
+  properties.replaceChildren();
+
+  const propertyMessage = document.createElement('div');
+  propertyMessage.className = 'object-index-message';
+  propertyMessage.textContent = 'No component selected';
+  properties.appendChild(propertyMessage);
+
+  updateVisibilityControls();
+
+  axisOriginSelect.value = 'assembly';
+  camera.position.set(2, 2, 3);
+  controls.target.set(0, 0, 0);
+  updateAxesOrigin();
+
+  document.getElementById('closeTopic').disabled = true;
+  document.getElementById('viewportStatus').textContent =
+    'Topic closed. Source file remains selected.';
+}
+
+document.getElementById('closeTopic').addEventListener(
+  'click',
+  closeCurrentTopic
+);
 
 document.getElementById('loadSharedGeometry').addEventListener('click', async () => {
   try {

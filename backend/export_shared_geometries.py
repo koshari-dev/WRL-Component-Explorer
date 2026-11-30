@@ -3,6 +3,10 @@ from pathlib import Path
 import json
 import re
 import sys
+if __package__:
+    from .resumable_obj import write_obj_if_changed
+else:
+    from resumable_obj import write_obj_if_changed
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = (
@@ -129,15 +133,15 @@ def export_geometry(source, geometry_id, output):
 
     output.parent.mkdir(parents=True, exist_ok=True)
 
-    with output.open("w", encoding="utf-8") as obj:
-        obj.write(f"# Geometry {geometry_id}\n")
-        obj.write("# Original local coordinates; no component transform applied\n")
-
-        for x, y, z in vertices:
-            obj.write(f"v {x:.9g} {y:.9g} {z:.9g}\n")
-
-        for face in faces:
-            obj.write("f " + " ".join(map(str, face)) + "\n")
+    write_obj_if_changed(
+        output,
+        [
+            f"# Geometry {geometry_id}\n",
+            "# Original local coordinates; no component transform applied\n"
+        ],
+        vertices,
+        faces
+    )
 
     mins = [min(v[i] for v in vertices) for i in range(3)]
     maxs = [max(v[i] for v in vertices) for i in range(3)]

@@ -2,6 +2,10 @@ from pathlib import Path
 import json
 import re
 import sys
+if __package__:
+    from .resumable_obj import write_obj_if_changed
+else:
+    from resumable_obj import write_obj_if_changed
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -137,9 +141,16 @@ def main():
         INVENTORY.read_text(encoding="utf-8")
     )
 
+    unsupported_components = [
+        c for c in components
+        if c.get("geometry_type") == "INLINE"
+        and c.get("geometry_node_type") != "IndexedFaceSet"
+    ]
+
     inline_components = [
         c for c in components
         if c.get("geometry_type") == "INLINE"
+        and c.get("geometry_node_type") == "IndexedFaceSet"
     ]
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -176,18 +187,12 @@ def main():
         safe_id = quote(component_id, safe="._-")
         output = OUTPUT_DIR / f"inline_{safe_id}.obj"
 
-        with output.open("w", encoding="utf-8") as file:
-            file.write(f"# Inline geometry: {component_id}\n")
-
-            for vertex in vertices:
-                file.write(
-                    "v {:.9g} {:.9g} {:.9g}\n".format(*vertex)
-                )
-
-            for face in faces:
-                file.write(
-                    "f " + " ".join(map(str, face)) + "\n"
-                )
+        write_obj_if_changed(
+            output,
+            [f"# Inline geometry: {component_id}\n"],
+            vertices,
+            faces
+        )
 
         total_vertices += len(vertices)
         total_faces += len(faces)
@@ -210,6 +215,14 @@ def main():
 
     print("\nInline geometry export complete")
     print("Components exported:", len(inline_components))
+    print("Unsupported INLINE components:", len(unsupported_components))
+    for component in unsupported_components:
+        print(
+            "  UNSUPPORTED:",
+            component.get("def"),
+            "node type:",
+            component.get("geometry_node_type")
+        )
     print("Total vertices:", total_vertices)
     print("Total faces:", total_faces)
 

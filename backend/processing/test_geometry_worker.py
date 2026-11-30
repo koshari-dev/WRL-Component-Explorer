@@ -100,17 +100,48 @@ class GeometryWorkerTests(unittest.TestCase):
             self.assertIn("f 1 2 3", shared_obj.read_text())
             self.assertEqual(len(events), 2)
 
-            # Re-running the same job must skip both verified resources.
-            resumed = run_geometry_job(
+            # The first run must persist its source byte index.
+            cache_path = root / "job/source-index.json"
+            self.assertTrue(cache_path.is_file())
+
+            # A valid cache must be reused without rescanning the WRL.
+            from unittest.mock import patch
+
+            with patch(
+                "backend.processing.geometry_worker.build_index",
+                side_effect=AssertionError("Valid cache was not reused"),
+            ):
+                resumed = run_geometry_job(
+                    JobManager(root / "job"),
+                    source,
+                    inventory,
+                    catalogue,
+                )
+
+            self.assertEqual(resumed["status"], "completed")
+            self.assertEqual(resumed["skipped"], 2)
+            self.assertEqual(resumed["completed"], 2)
+
+            # A corrupt cache must be rebuilt automatically.
+            cache_path.write_text("{invalid JSON", encoding="utf-8")
+
+            rebuilt = run_geometry_job(
                 JobManager(root / "job"),
                 source,
                 inventory,
                 catalogue,
             )
 
-            self.assertEqual(resumed["status"], "completed")
-            self.assertEqual(resumed["skipped"], 2)
-            self.assertEqual(resumed["completed"], 2)
+            self.assertEqual(rebuilt["status"], "completed")
+            self.assertEqual(rebuilt["skipped"], 2)
+
+            from backend.processing.source_indexer import load_index
+
+            loaded = load_index(source, cache_path)
+            self.assertEqual(
+                loaded["source"]["sha256"],
+                JobManager(root / "job").status()["source"]["sha256"],
+            )
 
     def test_rejects_changed_source(self):
         with tempfile.TemporaryDirectory() as temporary:
