@@ -861,17 +861,22 @@ renderer.domElement.addEventListener('pointerup', (event) => {
 function disposeComponentScene(model, geometryCache) {
   if (!model) return;
 
+  const geometries = new Set();
   const materials = new Set();
 
   model.traverse(child => {
-    if (!child.isMesh || !child.material) return;
+    if (child.geometry) {
+      geometries.add(child.geometry);
+    }
 
-    const meshMaterials = Array.isArray(child.material)
+    if (!child.material) return;
+
+    const childMaterials = Array.isArray(child.material)
       ? child.material
       : [child.material];
 
-    for (const material of meshMaterials) {
-      materials.add(material);
+    for (const material of childMaterials) {
+      if (material) materials.add(material);
     }
   });
 
@@ -879,11 +884,11 @@ function disposeComponentScene(model, geometryCache) {
     material.dispose();
   }
 
-  if (geometryCache) {
-    for (const geometry of geometryCache.values()) {
-      geometry?.dispose?.();
-    }
+  for (const geometry of geometries) {
+    geometry.dispose();
+  }
 
+  if (geometryCache) {
     geometryCache.clear();
   }
 }

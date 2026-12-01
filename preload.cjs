@@ -17,4 +17,5 @@ contextBridge.exposeInMainWorld('wrlExplorer', {
   loadGeometryManifest: () => ipcRenderer.invoke('load-geometry-manifest'),
   loadSharedGeometry: (geometryId) => ipcRenderer.invoke('load-shared-geometry', geometryId),
   loadGeometryResource: (geometryId) => ipcRenderer.invoke('load-geometry-resource', geometryId),
+  loadHoseResource: (hoseId) => ipcRenderer.invoke('load-hose-resource', hoseId),
 });

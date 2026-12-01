@@ -152,6 +152,42 @@ ipcMain.handle('load-geometry-resource', async (_event, geometryId) => {
 });
 
 
+ipcMain.handle('load-hose-resource', async (_event, hoseId) => {
+  if (typeof hoseId !== 'string' || !hoseId.trim()) {
+    throw new Error('Invalid hose ID');
+  }
+
+  const exportsDir = path.resolve(getSceneExportsDirectory());
+  const manifestPath = path.join(exportsDir, 'geometry_manifest.json');
+  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+
+  if (!manifest.hose_resources ||
+      !Object.prototype.hasOwnProperty.call(manifest.hose_resources, hoseId)) {
+    throw new Error(`Unknown hose resource: ${hoseId}`);
+  }
+
+  const resource = manifest.hose_resources[hoseId];
+
+  if (!resource || typeof resource.filename !== 'string' ||
+      !resource.filename.endsWith('.json')) {
+    throw new Error('Invalid hose resource filename');
+  }
+
+  const hosePath = path.resolve(exportsDir, resource.filename);
+  const relativePath = path.relative(exportsDir, hosePath);
+
+  if (!relativePath ||
+      relativePath === '..' ||
+      relativePath.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(relativePath)) {
+    throw new Error('Hose resource path is outside exports');
+  }
+
+  return await fs.readFile(hosePath, 'utf8');
+});
+
+
+
 // GENERAL WRL PROCESSING PIPELINE
 ipcMain.handle('process-wrl', async (event, sourcePath) => {
   const sendProgress = (data) => {
@@ -160,7 +196,7 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
     }
   };
 
-  const stageCount = 7;
+  const stageCount = 8;
   const stageNames = [
     'Preprocessing WRL',
     'Building component inventory',
@@ -168,6 +204,7 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
     'Building geometry catalogue',
     'Exporting shared geometries',
     'Exporting inline components',
+    'Exporting HoseSplineFlow2 resources',
     'Building geometry manifest'
   ];
 
@@ -175,6 +212,8 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
   let sharedTotal = 0;
   let inlineCompleted = 0;
   let inlineTotal = 0;
+  let hoseCompleted = 0;
+  let hoseTotal = 0;
   let totalExports = 0;
   let componentCount = 0;
 
@@ -183,7 +222,9 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
     sharedTotal,
     inlineCompleted,
     inlineTotal,
-    componentsExported: sharedCompleted + inlineCompleted,
+    hoseCompleted,
+    hoseTotal,
+    componentsExported: sharedCompleted + inlineCompleted + hoseCompleted,
     totalExports,
     componentCount
   });
@@ -241,7 +282,7 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
       ));
 
       if (
-        metadata.cacheVersion !== 2 ||
+        metadata.cacheVersion !== 3 ||
         metadata.sourceHash !== sourceHash ||
         metadata.sourceSize !== sourceStat.size ||
         typeof metadata.sourcePath !== 'string'
@@ -277,8 +318,12 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
         path.join(exportsDir, 'geometry_manifest.json'), 'utf8'
       ));
 
-      const resources = manifest.resources;
-      if (!resources || Object.keys(resources).length === 0) {
+      const resources = manifest.resources || {};
+      const hoseResources = manifest.hose_resources || {};
+      if (
+        Object.keys(resources).length === 0 &&
+        Object.keys(hoseResources).length === 0
+      ) {
         continue;
       }
 
@@ -311,6 +356,62 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
 
       if (!complete) continue;
 
+      // Verify every hose JSON stays inside exports and matches its ID.
+      for (const [hoseId, resource] of Object.entries(hoseResources)) {
+        if (
+          !resource ||
+          typeof resource.filename !== 'string' ||
+          path.isAbsolute(resource.filename)
+        ) {
+          complete = false;
+          break;
+        }
+
+        const hosePath = path.resolve(exportsDir, resource.filename);
+        const relativePath = path.relative(exportsDir, hosePath);
+
+        if (
+          !relativePath ||
+          relativePath === '..' ||
+          relativePath.startsWith(`..${path.sep}`) ||
+          path.isAbsolute(relativePath) ||
+          !resource.filename.endsWith('.json')
+        ) {
+          complete = false;
+          break;
+        }
+
+        const hoseStat = await fs.stat(hosePath);
+        if (!hoseStat.isFile() || hoseStat.size === 0) {
+          complete = false;
+          break;
+        }
+
+        const hoseData = JSON.parse(await fs.readFile(hosePath, 'utf8'));
+        const isPlaceholder =
+          hoseData.status === 'placeholder' &&
+          hoseData.reason === 'hose geometry export deferred';
+        const hasGeometry =
+          Array.isArray(hoseData.sampled_spine) &&
+          hoseData.sampled_spine.length >= 2 &&
+          hoseData.sampled_spine.every(point =>
+            Array.isArray(point) &&
+            point.length === 3 &&
+            point.every(Number.isFinite)
+          );
+
+        if (
+          hoseData.format !== 'hose-spline-flow2-v1' ||
+          hoseData.component_id !== hoseId ||
+          (!isPlaceholder && !hasGeometry)
+        ) {
+          complete = false;
+          break;
+        }
+      }
+
+      if (!complete) continue;
+
       activeWorkspaceExports = exportsDir;
 
       sendProgress({
@@ -319,8 +420,12 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
         stageName: 'Loaded verified cached workspace',
         percent: 100,
         ...progressDetails(),
-        componentsExported: Object.keys(resources).length,
-        totalExports: Object.keys(resources).length,
+        componentsExported:
+          Object.keys(resources).length + Object.keys(hoseResources).length,
+        totalExports:
+          Object.keys(resources).length + Object.keys(hoseResources).length,
+        objGeometryCount: Object.keys(resources).length,
+        hoseResourceCount: Object.keys(hoseResources).length,
         componentCount: manifest.component_count ??
           Object.keys(manifest.components || {}).length
       });
@@ -333,7 +438,10 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
         exportsDirectory: exportsDir,
         componentCount: manifest.component_count ??
           Object.keys(manifest.components || {}).length,
-        geometryCount: Object.keys(resources).length
+        geometryCount:
+          Object.keys(resources).length + Object.keys(hoseResources).length,
+        objGeometryCount: Object.keys(resources).length,
+        hoseResourceCount: Object.keys(hoseResources).length
       };
     } catch {
       // Ignore incomplete, unreadable or invalid workspaces.
@@ -359,7 +467,10 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
 
   const exportsDir = path.join(workspace, 'exports');
   const geometryDir = path.join(exportsDir, 'geometries');
+  const hoseDir = path.join(exportsDir, 'hose_resources');
+  const hoseJobDir = path.join(workspace, 'hose-job');
   await fs.mkdir(geometryDir, { recursive: true });
+  await fs.mkdir(hoseDir, { recursive: true });
 
   const staticWrl = path.join(workspace, staticFilename);
   const inventory = path.join(exportsDir, 'component_inventory.json');
@@ -407,6 +518,9 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
           } else if (item.kind === 'inline') {
             inlineCompleted = item.completed;
             inlineTotal = item.total;
+          } else if (item.kind === 'hose') {
+            hoseCompleted = item.completed;
+            hoseTotal = item.total;
           } else {
             return;
           }
@@ -502,9 +616,14 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
     componentCount = inventoryData.length;
     sharedTotal = Object.keys(catalogueData.geometries || {}).length;
     inlineTotal = inventoryData.filter(
-      component => component.geometry_type === 'INLINE'
+      component =>
+        component.geometry_type === 'INLINE' &&
+        component.geometry_node_type !== 'HoseSplineFlow2'
     ).length;
-    totalExports = sharedTotal + inlineTotal;
+    hoseTotal = inventoryData.filter(
+      component => component.geometry_node_type === 'HoseSplineFlow2'
+    ).length;
+    totalExports = sharedTotal + inlineTotal + hoseTotal;
 
     sendProgress({
       type: 'counts',
@@ -522,9 +641,12 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
     await run('export_inline_geometries.py', [
       staticWrl, inventory, geometryDir
     ], 6);
-    await run('build_geometry_manifest.py', [
-      inventory, catalogue, geometryDir, manifest
+    await run('export_hose_resources.py', [
+      staticWrl, inventory, catalogue, hoseJobDir, hoseDir
     ], 7);
+    await run('build_geometry_manifest.py', [
+      inventory, catalogue, geometryDir, manifest, hoseDir
+    ], 8);
 
     const requiredFiles = [
       staticWrl,
@@ -542,10 +664,14 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
     }
 
     const builtManifest = JSON.parse(await fs.readFile(manifest, 'utf8'));
-    const resources = builtManifest.resources;
+    const resources = builtManifest.resources || {};
+    const hoseResources = builtManifest.hose_resources || {};
 
-    if (!resources || Object.keys(resources).length === 0) {
-      throw new Error('No geometry resources were generated');
+    if (
+      (!resources || Object.keys(resources).length === 0) &&
+      Object.keys(hoseResources).length === 0
+    ) {
+      throw new Error('No geometry or hose resources were generated');
     }
 
     // Validate every generated OBJ before registering the workspace.
@@ -572,9 +698,54 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
       }
     }
 
+    // Validate every generated hose resource before registering the workspace.
+    for (const [hoseId, resource] of Object.entries(hoseResources)) {
+      if (
+        !resource ||
+        typeof resource.filename !== 'string' ||
+        path.isAbsolute(resource.filename)
+      ) {
+        throw new Error(`Invalid hose resource entry: ${hoseId}`);
+      }
+
+      const hosePath = path.resolve(exportsDir, resource.filename);
+      const relativePath = path.relative(exportsDir, hosePath);
+
+      if (
+        !relativePath ||
+        relativePath === '..' ||
+        relativePath.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relativePath) ||
+        !resource.filename.endsWith('.json')
+      ) {
+        throw new Error(`Hose resource path is outside exports: ${hoseId}`);
+      }
+
+      const hoseStat = await fs.stat(hosePath);
+      if (!hoseStat.isFile() || hoseStat.size === 0) {
+        throw new Error(`Hose resource is missing or empty: ${hosePath}`);
+      }
+
+      const hoseData = JSON.parse(await fs.readFile(hosePath, 'utf8'));
+      const isPlaceholder =
+        hoseData.status === 'placeholder' &&
+        hoseData.reason === 'hose geometry export deferred';
+      const hasGeometry =
+        Array.isArray(hoseData.sampled_spine) &&
+        hoseData.sampled_spine.length > 0;
+
+      if (
+        hoseData.format !== 'hose-spline-flow2-v1' ||
+        hoseData.component_id !== hoseId ||
+        (!isPlaceholder && !hasGeometry)
+      ) {
+        throw new Error(`Invalid hose resource data: ${hosePath}`);
+      }
+    }
+
     // Register the cache only after the complete pipeline is verified.
     const metadata = {
-      cacheVersion: 2,
+      cacheVersion: 3,
       sourceHash,
       sourcePath: source,
       sourceSize: sourceStat.size,
@@ -606,7 +777,10 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
       exportsDirectory: exportsDir,
       componentCount: builtManifest.component_count ??
         Object.keys(builtManifest.components || {}).length,
-      geometryCount: Object.keys(resources).length
+      geometryCount:
+        Object.keys(resources).length + Object.keys(hoseResources).length,
+      objGeometryCount: Object.keys(resources).length,
+      hoseResourceCount: Object.keys(hoseResources).length
     };
   } catch (error) {
     activeWorkspaceExports = null;

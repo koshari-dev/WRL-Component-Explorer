@@ -22,6 +22,10 @@ OUTPUT_FILE = (
     Path(sys.argv[4]) if len(sys.argv) > 4
     else EXPORTS / "geometry_manifest.json"
 )
+HOSE_DIR = (
+    Path(sys.argv[5]) if len(sys.argv) > 5
+    else EXPORTS / "hose_resources"
+)
 
 components = json.loads(
     INVENTORY_FILE.read_text(encoding="utf-8")
@@ -38,8 +42,11 @@ manifest = {
     "geometry_resource_count": 0,
     "components_with_geometry": 0,
     "components_without_geometry": 0,
+    "hose_resource_count": 0,
+    "components_with_hose_data": 0,
     "unsupported_components": [],
     "resources": {},
+    "hose_resources": {},
     "components": {}
 }
 
@@ -62,8 +69,37 @@ for component in components:
     geometry_id = None
     filename = None
     shared = False
+    hose_resource = None
+    hose_filename = None
 
-    if geometry_type == "INLINE":
+    if component.get("geometry_node_type") == "HoseSplineFlow2":
+        hose_resource = component.get("def")
+
+        if not hose_resource:
+            raise ValueError(
+                f"HoseSplineFlow2 component has no ObjectVM DEF: {component_id}"
+            )
+
+        hose_filename = (
+            f"hose_resources/hose_{quote(hose_resource, safe='._-')}.json"
+        )
+
+        if hose_resource in manifest["hose_resources"]:
+            existing = manifest["hose_resources"][hose_resource]["filename"]
+            if existing != hose_filename:
+                raise ValueError(
+                    f"Conflicting hose resource filename: {hose_resource}"
+                )
+        else:
+            manifest["hose_resources"][hose_resource] = {
+                "component_id": hose_resource,
+                "node_type": "HoseSplineFlow2",
+                "filename": hose_filename
+            }
+
+        manifest["components_with_hose_data"] += 1
+
+    elif geometry_type == "INLINE":
         if component.get("geometry_node_type") == "IndexedFaceSet":
             geometry_id = component_id
             safe_id = quote(component_id, safe="._-")
@@ -107,10 +143,13 @@ for component in components:
         "geometry_type": geometry_type,
         "geometry_id": geometry_id,
         "filename": filename,
-        "shared": shared
+        "shared": shared,
+        "hose_resource": hose_resource,
+        "hose_filename": hose_filename
     }
 
 manifest["geometry_resource_count"] = len(manifest["resources"])
+manifest["hose_resource_count"] = len(manifest["hose_resources"])
 
 # Verify every referenced OBJ exists.
 missing_files = []
@@ -132,6 +171,49 @@ if missing_files:
         "\n".join(missing_files)
     )
 
+missing_hose_files = []
+
+for resource in manifest["hose_resources"].values():
+    filename = Path(resource["filename"])
+
+    if (
+        filename.is_absolute()
+        or ".." in filename.parts
+        or len(filename.parts) != 2
+        or filename.parts[0] != "hose_resources"
+    ):
+        raise ValueError(f"Unsafe hose filename: {filename}")
+
+    path = HOSE_DIR / filename.name
+
+    if not path.is_file():
+        missing_hose_files.append(str(path))
+        continue
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+
+    is_placeholder = (
+        data.get("status") == "placeholder"
+        and data.get("reason") == "hose geometry export deferred"
+    )
+    has_geometry = (
+        isinstance(data.get("sampled_spine"), list)
+        and bool(data["sampled_spine"])
+    )
+
+    if (
+        data.get("format") != "hose-spline-flow2-v1"
+        or data.get("component_id") != resource["component_id"]
+        or not (is_placeholder or has_geometry)
+    ):
+        raise ValueError(f"Invalid hose resource: {path}")
+
+if missing_hose_files:
+    raise FileNotFoundError(
+        "Missing hose resource files:\n" +
+        "\n".join(missing_hose_files)
+    )
+
 OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
 OUTPUT_FILE.write_text(
     json.dumps(manifest, indent=2),
@@ -146,5 +228,10 @@ print("Components without geometry:",
       manifest["components_without_geometry"])
 print("Unique geometry resources:",
       manifest["geometry_resource_count"])
+print("Components with hose data:",
+      manifest["components_with_hose_data"])
+print("Unique hose resources:",
+      manifest["hose_resource_count"])
 print("Missing OBJ files:", len(missing_files))
+print("Missing hose files:", len(missing_hose_files))
 print("Output:", OUTPUT_FILE)

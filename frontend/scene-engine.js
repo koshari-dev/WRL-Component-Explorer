@@ -112,7 +112,10 @@ export async function buildComponentScene({
     throw new Error('Hierarchy roots are missing');
   }
 
-  if (!manifest.components || !manifest.resources) {
+  if (
+    !manifest.components ||
+    (!manifest.resources && !manifest.hose_resources)
+  ) {
     throw new Error('Geometry manifest is incomplete');
   }
 
@@ -120,7 +123,9 @@ export async function buildComponentScene({
   sceneRoot.name = 'ObjectVM Component Scene';
 
   const geometryCache = new Map();
-  const resources = Object.entries(manifest.resources);
+  const hoseCache = new Map();
+  const resources = Object.entries(manifest.resources || {});
+  const hoseResources = Object.entries(manifest.hose_resources || {});
 
   // Load each unique OBJ resource once.
   for (let i = 0; i < resources.length; i++) {
@@ -140,8 +145,49 @@ export async function buildComponentScene({
     );
   }
 
+  // Load each unique HoseSplineFlow2 resource once.
+  for (let i = 0; i < hoseResources.length; i++) {
+    const [hoseId] = hoseResources[i];
+
+    onProgress(`Loading hose ${i + 1}/${hoseResources.length}`);
+
+    const hoseText = await api.loadHoseResource(hoseId);
+    if (typeof hoseText !== 'string') {
+      throw new Error(`Invalid hose resource response: ${hoseId}`);
+    }
+
+    const hose = parseJSON(hoseText, `hose resource ${hoseId}`);
+
+    const isPlaceholder = (
+      hose.status === 'placeholder' &&
+      hose.reason === 'hose geometry export deferred'
+    );
+    const hasValidSpine = (
+      Array.isArray(hose.sampled_spine) &&
+      hose.sampled_spine.length >= 2 &&
+      hose.sampled_spine.every(point =>
+        Array.isArray(point) &&
+        point.length === 3 &&
+        point.every(Number.isFinite)
+      )
+    );
+
+    if (
+      hose.format !== 'hose-spline-flow2-v1' ||
+      hose.component_id !== hoseId ||
+      (!isPlaceholder && !hasValidSpine)
+    ) {
+      throw new Error(`Invalid HoseSplineFlow2 data: ${hoseId}`);
+    }
+
+    hoseCache.set(hoseId, hose);
+  }
+
   let componentCount = 0;
   let geometryInstanceCount = 0;
+  let hoseInstanceCount = 0;
+  let hiddenHoseLineCount = 0;
+  let flowComponentCount = 0;
   let hiddenComponentCount = 0;
 
   function buildNode(node) {
@@ -172,11 +218,69 @@ export async function buildComponentScene({
     if (node.geometry_type) {
       const component = manifest.components[node.def];
 
-      if (!component?.geometry_id) {
-        throw new Error(`Missing geometry mapping: ${node.def}`);
-      }
+      if (component?.hose_resource) {
+        const hoseId = component.hose_resource;
+        const hose = hoseCache.get(hoseId);
 
-      const geometryId = component.geometry_id;
+        if (!hose) {
+          throw new Error(`Hose resource not loaded: ${hoseId}`);
+        }
+
+        if (hose.status === 'placeholder') {
+          // Geometry export is deferred; keep the component but do not render it.
+        } else if (hose.flow?.has_flow) {
+          flowComponentCount++;
+        }
+
+        if (hose.status === 'placeholder') {
+          // Intentionally skipped.
+        } else if (hose.line_visible) {
+          const transparency = Number(hose.line_transparency ?? 0);
+
+          if (
+            !Number.isFinite(transparency) ||
+            transparency < 0 ||
+            transparency > 1
+          ) {
+            throw new Error(`Invalid hose line transparency: ${hoseId}`);
+          }
+
+          const points = hose.sampled_spine.map(
+            point => new THREE.Vector3(point[0], point[1], point[2])
+          );
+
+          const lineGeometry = new THREE.BufferGeometry()
+            .setFromPoints(points);
+
+          const opacity = 1 - transparency;
+          const lineMaterial = new THREE.LineBasicMaterial({
+            color: 0x9eabb8,
+            transparent: opacity < 1,
+            opacity,
+            depthWrite: opacity >= 1
+          });
+
+          const line = new THREE.Line(lineGeometry, lineMaterial);
+          line.name = `${node.name || node.def} [Hose centre-line]`;
+          line.userData = {
+            componentDef: node.def,
+            hoseId,
+            controlPointCount: hose.control_point_count,
+            sampleCount: hose.sample_count,
+            hasFlow: Boolean(hose.flow?.has_flow)
+          };
+
+          group.add(line);
+          hoseInstanceCount++;
+        } else {
+          hiddenHoseLineCount++;
+        }
+      } else {
+        if (!component?.geometry_id) {
+          throw new Error(`Missing geometry mapping: ${node.def}`);
+        }
+
+        const geometryId = component.geometry_id;
       const geometry = geometryCache.get(geometryId);
 
       if (!geometry) {
@@ -208,8 +312,9 @@ export async function buildComponentScene({
         geometryId
       };
 
-      group.add(mesh);
-      geometryInstanceCount++;
+        group.add(mesh);
+        geometryInstanceCount++;
+      }
     }
 
     for (const child of node.children || []) {
@@ -231,6 +336,10 @@ export async function buildComponentScene({
     componentCount,
     geometryInstanceCount,
     uniqueGeometryCount: geometryCache.size,
+    hoseInstanceCount,
+    uniqueHoseResourceCount: hoseCache.size,
+    hiddenHoseLineCount,
+    flowComponentCount,
     hiddenComponentCount,
     rootCount: hierarchy.roots.length,
     respectSwitchSelection
@@ -241,6 +350,7 @@ export async function buildComponentScene({
   return {
     root: sceneRoot,
     geometryCache,
+    hoseCache,
     stats
   };
 }

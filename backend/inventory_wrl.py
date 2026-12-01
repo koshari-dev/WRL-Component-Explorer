@@ -34,6 +34,9 @@ def new_component(def_name, opening_depth):
         "appearance_depth": None,
         "material_pending": False,
         "material_depth": None,
+        "hose_pending": False,
+        "hose_depth": None,
+        "hose_lines": [],
     }
 
 def parse_numbers(fields, key, count):
@@ -43,6 +46,67 @@ def parse_numbers(fields, key, count):
         [float(x) for x in found[:count]]
         if len(found) >= count else None
     )
+
+def parse_hose_geometry(lines):
+    raw = "\n".join(lines)
+
+    def array_block(name):
+        match = re.search(r"\b" + re.escape(name) + r"\s*\[(.*?)\]", raw, re.S)
+        return match.group(1) if match else None
+
+    def vectors(name):
+        block = array_block(name)
+        if block is None:
+            return None
+        values = [float(x) for x in number_pattern.findall(block)]
+        if len(values) % 3:
+            raise ValueError(f"{name} contains an incomplete 3D vector")
+        return [values[i:i + 3] for i in range(0, len(values), 3)]
+
+    objects_block = array_block("Objects")
+    objects = None
+    if objects_block is not None:
+        objects = []
+        for match in re.finditer(r"\bUSE\s+([^\s\]]+)|\bTransform\s*\{[^{}]*\}", objects_block):
+            token = match.group(0)
+            if token.startswith("USE"):
+                objects.append({"type": "USE", "def": match.group(1)})
+            else:
+                objects.append({"type": "Transform"})
+
+    settings = {}
+    setting_names = (
+        "SpineCurvature", "PointsPerSegment", "WireDiameter",
+        "cross_quality", "UseIntermediateTangents", "HasFlow",
+        "IsBubble", "FlowDiameter", "NumOfItems", "FlowCycleTime",
+        "InvertFlow", "FlowColor", "FlowTransparency"
+    )
+    for line in lines:
+        for name in setting_names:
+            match = re.match(r"^\s*" + re.escape(name) + r"\s+(.+?)\s*$", line)
+            if not match:
+                continue
+            value = match.group(1)
+            nums = number_pattern.findall(value)
+            if name == "FlowColor":
+                settings[name] = [float(x) for x in nums[:3]]
+            elif name in ("HasFlow", "IsBubble", "UseIntermediateTangents", "InvertFlow"):
+                settings[name] = value.strip().upper() == "TRUE"
+            elif nums:
+                settings[name] = float(nums[0])
+            else:
+                settings[name] = value.strip()
+            break
+
+    points = vectors("Points")
+    tangents = vectors("Tangents")
+    if objects is None or points is None or tangents is None:
+        raise ValueError("HoseSplineFlow2 is missing Objects, Points or Tangents")
+    if not (len(objects) == len(points) == len(tangents)):
+        raise ValueError(f"HoseSplineFlow2 array lengths differ: Objects={len(objects)}, Points={len(points)}, Tangents={len(tangents)}")
+
+    return {"objects": objects, "points": points, "tangents": tangents, "settings": settings}
+
 
 def finish_component(state):
     fields = state["fields"]
@@ -91,7 +155,8 @@ def finish_component(state):
         "geometry_reference": geometry_reference,
         "geometry_def": geometry_def,
         "geometry_node_type": geometry_node_type,
-        "has_children": "children" in fields
+        "has_children": "children" in fields,
+        "procedural_geometry": parse_hose_geometry(state["hose_lines"]) if geometry_node_type == "HoseSplineFlow2" else None
     })
 
 def capture_field(state, line):
@@ -104,13 +169,16 @@ def capture_field(state, line):
 
     state["fields"][key] = value
 
+    if key == "geometry" and re.match(r"HoseSplineFlow2\b", value):
+        state["hose_pending"] = True
+
     if key == "appearance" and re.match(r"Appearance\b", value):
         state["appearance_pending"] = True
 
     if (
         key == "material"
         and state["appearance_depth"] is not None
-        and re.match(r"Material\b", value)
+        and re.match(r"(?:DEF\s+\S+\s+)?Material\b", value)
     ):
         state["material_pending"] = True
 
@@ -163,7 +231,7 @@ def process_line(line):
                 and (
                     not nested_field.group(2)
                     or re.match(
-                        r"Material\b",
+                        r"(?:DEF\s+\S+\s+)?Material\b",
                         nested_field.group(2).strip()
                     )
                 )
@@ -184,6 +252,9 @@ def process_line(line):
                     transparency_match.group(1)
                 )
                 current["transparency_found"] = True
+
+    if current is not None and current["hose_depth"] is not None and depth >= current["hose_depth"]:
+        current["hose_lines"].append(clean_line)
 
     for char in line:
         if char == "\n":
@@ -213,6 +284,10 @@ def process_line(line):
 
         if char == "{":
             depth += 1
+
+            if current is not None and current["hose_pending"]:
+                current["hose_depth"] = depth
+                current["hose_pending"] = False
 
             if pending_def is not None:
                 component_stack.append(
@@ -253,6 +328,9 @@ def process_line(line):
                 current["appearance_depth"] = None
 
             depth -= 1
+
+            if current is not None and current["hose_depth"] is not None and depth < current["hose_depth"]:
+                current["hose_depth"] = None
 
             if (
                 component_stack

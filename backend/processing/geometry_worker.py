@@ -23,6 +23,13 @@ from backend.processing.source_indexer import (
     write_index,
 )
 from backend.processing.source_reader import IndexedSourceReader
+from backend.processing.hose_spline_exporter import (
+    parse_hose_spline,
+    sample_hose_spine,
+)
+from backend.processing.hose_transform_resolver import (
+    resolve_hose_object_frames,
+)
 
 
 def _write_obj(output: Path, label: str, vertices: list, faces: list):
@@ -74,12 +81,69 @@ def _safe_inline_filename(component_id: str) -> str:
     return f"inline_{quote(component_id, safe='._-')}.obj"
 
 
+def _safe_hose_filename(component_id: str) -> str:
+    if not component_id or "/" in component_id or "\\" in component_id:
+        raise ValueError(f"Unsafe hose component ID: {component_id!r}")
+
+    return f"hose_{quote(component_id, safe='._-')}.json"
+
+
+def _hose_material_transparency(source_text: str) -> float:
+    """Read a nested VRML Material transparency; omitted means opaque."""
+    materials = re.findall(
+        r"(?:DEF\s+\S+\s+)?Material\s*\{([^{}]*)\}",
+        source_text,
+        flags=re.DOTALL,
+    )
+    if not materials:
+        if re.search(r"\bmaterial\s+USE\s+", source_text):
+            raise ValueError("Cannot resolve external hose Material USE")
+        return 0.0
+
+    values = []
+    for material in materials:
+        match = re.search(
+            r"\btransparency\s+"
+            r"(-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)",
+            material,
+        )
+        values.append(float(match.group(1)) if match else 0.0)
+
+    transparency = values[0]
+    if not 0.0 <= transparency <= 1.0:
+        raise ValueError(
+            f"Invalid hose Material transparency: {transparency}"
+        )
+    return transparency
+
+
+def _export_hose(
+    source_text: str,
+    component_id: str,
+    output: Path,
+) -> dict:
+    """Write a deferred placeholder for HoseSplineFlow2 resources."""
+    data = {
+        "format": "hose-spline-flow2-v1",
+        "component_id": component_id,
+        "status": "placeholder",
+        "reason": "hose geometry export deferred",
+    }
+
+    output.write_text(
+        json.dumps(data, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return data
+
+
 def run_geometry_job(
     manager: JobManager,
     source: Path,
     inventory_path: Path,
     catalogue_path: Path,
     progress_callback=None,
+    resource_kinds=None,
 ) -> dict:
     """Export indexed geometry blocks with resumable checkpoints."""
 
@@ -131,31 +195,71 @@ def run_geometry_job(
                 catalogue_path.read_text(encoding="utf-8")
             )
 
-            inline_components = [
-                component for component in inventory
-                if component.get("geometry_type") == "INLINE"
-            ]
-
-            shared_geometries = catalogue["geometries"]
+            allowed_kinds = (
+                None if resource_kinds is None else set(resource_kinds)
+            )
+            valid_kinds = {"inline", "hose", "shared"}
+            if allowed_kinds is not None:
+                unknown = allowed_kinds - valid_kinds
+                if unknown:
+                    raise ValueError(
+                        f"Unknown geometry resource kinds: {sorted(unknown)}"
+                    )
 
             resource_plan = {}
 
-            for component in inline_components:
-                component_id = component["def"]
-                resource_id = f"inline:{component_id}"
-                resource_plan[resource_id] = (
-                    _safe_inline_filename(component_id),
-                    "inline",
-                    component_id,
-                )
+            if allowed_kinds is None or "inline" in allowed_kinds:
+                inline_components = [
+                    component for component in inventory
+                    if component.get("geometry_type") == "INLINE"
+                ]
+                for component in inline_components:
+                    component_id = component["def"]
+                    resource_id = f"inline:{component_id}"
+                    resource_plan[resource_id] = (
+                        _safe_inline_filename(component_id),
+                        "inline",
+                        component_id,
+                        component_id,
+                    )
 
-            for geometry_id in shared_geometries:
-                resource_id = f"shared:{geometry_id}"
-                resource_plan[resource_id] = (
-                    _safe_shared_filename(geometry_id),
-                    "shared",
-                    geometry_id,
-                )
+            if allowed_kinds is None or "hose" in allowed_kinds:
+                hose_components = [
+                    component for component in inventory
+                    if component.get("geometry_node_type") == "HoseSplineFlow2"
+                ]
+                for component in hose_components:
+                    source_id = component.get("def")
+                    if not source_id:
+                        raise ValueError(
+                            "HoseSplineFlow2 inventory entry is missing "
+                            "its enclosing ObjectVM ID"
+                        )
+
+                    # The inline hose uses its enclosing ObjectVM DEF as ID.
+                    hose_id = source_id
+                    resource_id = f"hose:{hose_id}"
+                    if resource_id in resource_plan:
+                        raise ValueError(
+                            f"Duplicate HoseSplineFlow2 resource: {resource_id}"
+                        )
+                    resource_plan[resource_id] = (
+                        _safe_hose_filename(hose_id),
+                        "inline",
+                        source_id,
+                        hose_id,
+                    )
+
+            if allowed_kinds is None or "shared" in allowed_kinds:
+                shared_geometries = catalogue["geometries"]
+                for geometry_id in shared_geometries:
+                    resource_id = f"shared:{geometry_id}"
+                    resource_plan[resource_id] = (
+                        _safe_shared_filename(geometry_id),
+                        "shared",
+                        geometry_id,
+                        geometry_id,
+                    )
 
             # Build a direct lookup for indexed source blocks.
             indexed_entries = {
@@ -163,8 +267,8 @@ def run_geometry_job(
                 for entry in source_index["entries"]
             }
 
-            for resource_id, (_, kind, label) in resource_plan.items():
-                if (kind, label) not in indexed_entries:
+            for resource_id, (_, source_kind, source_label, _) in resource_plan.items():
+                if (source_kind, source_label) not in indexed_entries:
                     raise ValueError(
                         f"Indexed source block missing for {resource_id}"
                     )
@@ -176,7 +280,9 @@ def run_geometry_job(
 
             # The reader independently verifies the complete source hash.
             with IndexedSourceReader(source, source_index) as reader:
-                for resource_id, (filename, kind, label) in resource_plan.items():
+                for resource_id, (
+                    filename, source_kind, source_label, export_label
+                ) in resource_plan.items():
                     if manager.store.resource_is_complete(resource_id):
                         skipped += 1
                         completed += 1
@@ -198,7 +304,7 @@ def run_geometry_job(
                         completed += 1
                         continue
 
-                    entry = indexed_entries[(kind, label)]
+                    entry = indexed_entries[(source_kind, source_label)]
 
                     try:
                         # Read only this component's indexed byte range.
@@ -210,14 +316,21 @@ def run_geometry_job(
                             allow_replace=allow_replace,
                         ) as temporary_output:
 
-                            if kind == "inline":
+                            if resource_id.startswith("hose:"):
+                                _export_hose(
+                                    source_text,
+                                    export_label,
+                                    temporary_output,
+                                )
+
+                            elif resource_id.startswith("inline:"):
                                 vertices, faces = _extract_inline(
                                     source_text,
-                                    label,
+                                    export_label,
                                 )
                                 _write_obj(
                                     temporary_output,
-                                    label,
+                                    export_label,
                                     vertices,
                                     faces,
                                 )
@@ -225,7 +338,7 @@ def run_geometry_job(
                             else:
                                 export_geometry(
                                     source_text,
-                                    label,
+                                    export_label,
                                     temporary_output,
                                 )
 
@@ -237,13 +350,18 @@ def run_geometry_job(
                         completed += 1
 
                         if progress_callback:
-                            progress_callback({
-                                "resource_id": resource_id,
-                                "status": "complete",
-                                "completed": completed,
-                                "total": total,
-                                "size": details["size"],
-                            })
+                            try:
+                                progress_callback({
+                                    "resource_id": resource_id,
+                                    "status": "complete",
+                                    "completed": completed,
+                                    "total": total,
+                                    "size": details["size"],
+                                })
+                            except BrokenPipeError:
+                                # Progress output is optional. A closed
+                                # consumer must not invalidate committed work.
+                                progress_callback = None
 
                     except Exception as error:
                         failed += 1

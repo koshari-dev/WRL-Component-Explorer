@@ -100,6 +100,27 @@ class GeometryWorkerTests(unittest.TestCase):
             self.assertIn("f 1 2 3", shared_obj.read_text())
             self.assertEqual(len(events), 2)
 
+            # A closed progress pipe must not fail committed exports.
+            broken_pipe_job = JobManager.create(
+                root / "broken-pipe-job",
+                source,
+                {"test": "broken-progress-pipe"},
+            )
+
+            def broken_progress_pipe(_event):
+                raise BrokenPipeError("progress consumer closed")
+
+            pipe_result = run_geometry_job(
+                broken_pipe_job,
+                source,
+                inventory,
+                catalogue,
+                progress_callback=broken_progress_pipe,
+            )
+            self.assertEqual(pipe_result["status"], "completed")
+            self.assertEqual(pipe_result["completed"], 2)
+            self.assertEqual(pipe_result["failed"], 0)
+
             # The first run must persist its source byte index.
             cache_path = root / "job/source-index.json"
             self.assertTrue(cache_path.is_file())
@@ -327,6 +348,104 @@ class GeometryWorkerTests(unittest.TestCase):
                 if item.is_file()
             ]
             self.assertEqual(exported_files, [])
+
+    def test_hose_only_export_writes_placeholder_and_resumes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source.wrl"
+            source.write_text(
+                """
+                DEF hosePart ObjectVM {
+                    appearance Appearance {
+                        material Material {
+                            transparency 0.25
+                        }
+                    }
+                    geometry HoseSplineFlow2 {
+                        Objects [
+                            Transform { translation 1 0 0 }
+                            Transform {}
+                        ]
+                        Points [
+                            0 0 0,
+                            0 1 0
+                        ]
+                        Tangents [
+                            0 1 0,
+                            0 1 0
+                        ]
+                        PointsPerSegment 4
+                        SpineCurvature 1
+                        HasFlow TRUE
+                        FlowDiameter 0.2
+                    }
+                }
+                """,
+                encoding="utf-8",
+            )
+
+            inventory = root / "inventory.json"
+            inventory.write_text(
+                json.dumps([
+                    {
+                        "def": "hosePart",
+                        "geometry_type": "INLINE",
+                        "geometry_node_type": "HoseSplineFlow2",
+                    },
+                    {
+                        "def": "bad/id",
+                        "geometry_type": "INLINE",
+                    },
+                ]),
+                encoding="utf-8",
+            )
+
+            catalogue = root / "catalogue.json"
+            catalogue.write_text(
+                json.dumps({"geometries": {}}),
+                encoding="utf-8",
+            )
+
+            manager = JobManager.create(
+                root / "job",
+                source,
+                {"test": "hose-only-export"},
+            )
+
+            result = run_geometry_job(
+                manager,
+                source,
+                inventory,
+                catalogue,
+                resource_kinds=("hose",),
+            )
+
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["total"], 1)
+            self.assertEqual(result["completed"], 1)
+            self.assertEqual(result["failed"], 0)
+
+            hose_path = root / "job/resources/hose_hosePart.json"
+            self.assertTrue(hose_path.is_file())
+            data = json.loads(hose_path.read_text(encoding="utf-8"))
+
+            self.assertEqual(data["format"], "hose-spline-flow2-v1")
+            self.assertEqual(data["component_id"], "hosePart")
+            self.assertEqual(data["status"], "placeholder")
+            self.assertEqual(data["reason"], "hose geometry export deferred")
+            self.assertNotIn("sampled_spine", data)
+
+            resumed = run_geometry_job(
+                JobManager(root / "job"),
+                source,
+                inventory,
+                catalogue,
+                resource_kinds=("hose",),
+            )
+            self.assertEqual(resumed["status"], "completed")
+            self.assertEqual(resumed["total"], 1)
+            self.assertEqual(resumed["skipped"], 1)
+            self.assertEqual(resumed["completed"], 1)
 
     def test_detects_source_change_between_indexed_reads(self):
         with tempfile.TemporaryDirectory() as temporary:
