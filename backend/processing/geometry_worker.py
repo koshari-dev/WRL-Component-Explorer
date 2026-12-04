@@ -23,6 +23,7 @@ from backend.processing.source_indexer import (
     write_index,
 )
 from backend.processing.source_reader import IndexedSourceReader
+from backend.processing.cable_flat_exporter import export_cable_flat
 from backend.processing.hose_spline_exporter import (
     parse_hose_spline,
     sample_hose_spine,
@@ -207,6 +208,11 @@ def run_geometry_job(
                     )
 
             resource_plan = {}
+            components_by_id = {
+                component["def"]: component
+                for component in inventory
+                if component.get("def")
+            }
 
             if allowed_kinds is None or "inline" in allowed_kinds:
                 inline_components = [
@@ -324,16 +330,38 @@ def run_geometry_job(
                                 )
 
                             elif resource_id.startswith("inline:"):
-                                vertices, faces = _extract_inline(
-                                    source_text,
-                                    export_label,
-                                )
-                                _write_obj(
-                                    temporary_output,
-                                    export_label,
-                                    vertices,
-                                    faces,
-                                )
+                                component = components_by_id.get(export_label)
+
+                                if (
+                                    component
+                                    and component.get("geometry_node_type")
+                                    == "CableFlat"
+                                ):
+                                    procedural = component.get(
+                                        "procedural_geometry"
+                                    )
+                                    if not procedural:
+                                        raise ValueError(
+                                            "CableFlat inventory entry has "
+                                            "no procedural_geometry: "
+                                            f"{export_label}"
+                                        )
+                                    export_cable_flat(
+                                        procedural,
+                                        temporary_output,
+                                        export_label,
+                                    )
+                                else:
+                                    vertices, faces = _extract_inline(
+                                        source_text,
+                                        export_label,
+                                    )
+                                    _write_obj(
+                                        temporary_output,
+                                        export_label,
+                                        vertices,
+                                        faces,
+                                    )
 
                             else:
                                 export_geometry(

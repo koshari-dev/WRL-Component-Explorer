@@ -282,7 +282,8 @@ document.getElementById('openFile').addEventListener('click', async () => {
 
     sourceInfo.textContent =
       `${file.name}\n` +
-      `Workspace: ${result.workspace}\n` +
+      `Processing workspace: ${result.workspace}\n` +
+      `Published scene: ${result.exportsDirectory}\n` +
       `Components: ${result.componentCount}\n` +
       `Geometry resources: ${result.geometryCount}`;
 
@@ -305,53 +306,109 @@ document.getElementById('openFile').addEventListener('click', async () => {
   }
 });
 
-// WORKING PARTS DIRECTORY
-const workingDirectoryButton =
-  document.getElementById('selectWorkingDirectory');
-const workingDirectoryStatus =
-  document.getElementById('workingDirectoryStatus');
+// INITIALISE THREE-FOLDER SETUP
+const folderSetupOverlay = document.getElementById('folderSetupOverlay');
+const openFolderSetupButton = document.getElementById('openFolderSetup');
+const closeFolderSetupButton = document.getElementById('closeFolderSetup');
+const folderSetupStatus = document.getElementById('folderSetupStatus');
 
-function displayWorkingDirectory(directory) {
-  if (directory) {
-    workingDirectoryStatus.textContent =
-      directory.split(/[\\/]/).filter(Boolean).pop() || directory;
-    workingDirectoryStatus.title = directory;
-  } else {
-    workingDirectoryStatus.textContent = 'Not set';
-    workingDirectoryStatus.title = 'No working directory selected';
+const folderSettingElements = {
+  sourceDirectory: document.getElementById('sourceDirectoryPath'),
+  workingDirectory: document.getElementById('workingDirectoryPath'),
+  outputDirectory: document.getElementById('outputDirectoryPath')
+};
+
+function displayExplorerSettings(settings) {
+  for (const [key, element] of Object.entries(folderSettingElements)) {
+    const directory = settings[key];
+    element.textContent = directory || 'Not configured';
+    element.title = directory || '';
   }
+
+  const configured = Object.keys(folderSettingElements)
+    .every(key => Boolean(settings[key]));
+
+  closeFolderSetupButton.disabled = true;
+  folderSetupStatus.classList.remove('complete');
+
+  return configured;
 }
 
-async function initialiseWorkingDirectory() {
-  try {
-    const directory = await window.wrlExplorer.getWorkingDirectory();
-    displayWorkingDirectory(directory);
-  } catch (error) {
-    displayWorkingDirectory(null);
-    console.error('Could not read working directory setting:', error);
+async function refreshExplorerSettings() {
+  const settings = await window.wrlExplorer.getExplorerSettings();
+  const configured = displayExplorerSettings(settings);
+
+  if (!configured) {
+    folderSetupStatus.textContent = 'Configure all three folders to continue.';
+    return false;
   }
+
+  folderSetupStatus.textContent = 'Checking folder access and separation...';
+
+  const result = await window.wrlExplorer.validateExplorerSettings();
+
+  if (!result.valid) {
+    folderSetupStatus.textContent =
+      'Folder validation failed: ' + result.errors.join(' ');
+    return false;
+  }
+
+  folderSetupStatus.textContent =
+    'All three folders passed validation. You can continue.';
+  folderSetupStatus.classList.add('complete');
+  closeFolderSetupButton.disabled = false;
+
+  return true;
 }
 
-workingDirectoryButton.addEventListener('click', async () => {
-  workingDirectoryButton.disabled = true;
+function showFolderSetup() {
+  folderSetupOverlay.hidden = false;
+}
 
-  try {
-    const directory =
-      await window.wrlExplorer.selectWorkingDirectory();
+openFolderSetupButton.addEventListener('click', showFolderSetup);
 
-    if (directory) {
-      displayWorkingDirectory(directory);
-    }
-  } catch (error) {
-    console.error('Could not select working directory:', error);
-    workingDirectoryStatus.textContent = 'Selection failed';
-    workingDirectoryStatus.title = error.message;
-  } finally {
-    workingDirectoryButton.disabled = false;
+closeFolderSetupButton.addEventListener('click', () => {
+  if (!closeFolderSetupButton.disabled) {
+    folderSetupOverlay.hidden = true;
   }
 });
 
-initialiseWorkingDirectory();
+folderSetupOverlay.querySelectorAll('[data-folder-setting]').forEach(button => {
+  button.addEventListener('click', async () => {
+    const settingKey = button.dataset.folderSetting;
+    button.disabled = true;
+    folderSetupStatus.textContent = 'Select the folder in the folder picker...';
+
+    try {
+      const selectedPath =
+        await window.wrlExplorer.selectExplorerDirectory(settingKey);
+
+      if (selectedPath) {
+        await refreshExplorerSettings();
+      } else {
+        folderSetupStatus.textContent = 'Folder selection cancelled.';
+      }
+    } catch (error) {
+      console.error(`Could not select ${settingKey}:`, error);
+      folderSetupStatus.textContent = `Folder selection failed: ${error.message}`;
+    } finally {
+      button.disabled = false;
+    }
+  });
+});
+
+async function initialiseFolderSetup() {
+  try {
+    const complete = await refreshExplorerSettings();
+    if (!complete) showFolderSetup();
+  } catch (error) {
+    console.error('Could not initialise folder setup:', error);
+    folderSetupStatus.textContent = `Could not read folder settings: ${error.message}`;
+    showFolderSetup();
+  }
+}
+
+initialiseFolderSetup();
 
 console.log('WRL Component Explorer viewport initialised');
 

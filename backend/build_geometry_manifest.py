@@ -100,7 +100,16 @@ for component in components:
         manifest["components_with_hose_data"] += 1
 
     elif geometry_type == "INLINE":
-        if component.get("geometry_node_type") == "IndexedFaceSet":
+        node_type = component.get("geometry_node_type")
+        supported_inline = (
+            node_type == "IndexedFaceSet"
+            or (
+                node_type == "CableFlat"
+                and isinstance(component.get("procedural_geometry"), dict)
+            )
+        )
+
+        if supported_inline:
             geometry_id = component_id
             safe_id = quote(component_id, safe="._-")
             filename = f"geometries/inline_{safe_id}.obj"

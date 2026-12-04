@@ -4,8 +4,10 @@ import re
 import sys
 if __package__:
     from .resumable_obj import write_obj_if_changed
+    from .processing.cable_flat_exporter import export_cable_flat
 else:
     from resumable_obj import write_obj_if_changed
+    from processing.cable_flat_exporter import export_cable_flat
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -141,16 +143,23 @@ def main():
         INVENTORY.read_text(encoding="utf-8")
     )
 
-    unsupported_components = [
-        c for c in components
-        if c.get("geometry_type") == "INLINE"
-        and c.get("geometry_node_type") != "IndexedFaceSet"
-    ]
-
     inline_components = [
         c for c in components
         if c.get("geometry_type") == "INLINE"
-        and c.get("geometry_node_type") == "IndexedFaceSet"
+        and (
+            c.get("geometry_node_type") == "IndexedFaceSet"
+            or (
+                c.get("geometry_node_type") == "CableFlat"
+                and isinstance(c.get("procedural_geometry"), dict)
+            )
+        )
+    ]
+
+    supported_ids = {c.get("def") for c in inline_components}
+    unsupported_components = [
+        c for c in components
+        if c.get("geometry_type") == "INLINE"
+        and c.get("def") not in supported_ids
     ]
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -169,9 +178,7 @@ def main():
 
         match = marker.search(text)
         if not match:
-            raise ValueError(
-                f"ObjectVM not found: {component_id}"
-            )
+            raise ValueError(f"ObjectVM not found: {component_id}")
 
         opening = text.find("{", match.end())
         if opening < 0:
@@ -179,28 +186,43 @@ def main():
                 f"ObjectVM opening brace missing: {component_id}"
             )
 
-        end = matching_brace(text, opening)
-        component_block = text[opening:end]
-
-        vertices, faces = extract_mesh(component_block)
+        end_block = matching_brace(text, opening)
+        component_block = text[opening:end_block]
 
         safe_id = quote(component_id, safe="._-")
         output = OUTPUT_DIR / f"inline_{safe_id}.obj"
 
-        write_obj_if_changed(
-            output,
-            [f"# Inline geometry: {component_id}\n"],
-            vertices,
-            faces
-        )
+        if component.get("geometry_node_type") == "CableFlat":
+            export_cable_flat(
+                component["procedural_geometry"],
+                output,
+                component_id,
+            )
+        else:
+            vertices, faces = extract_mesh(component_block)
+            write_obj_if_changed(
+                output,
+                [f"# Inline geometry: {component_id}\n"],
+                vertices,
+                faces
+            )
 
-        total_vertices += len(vertices)
-        total_faces += len(faces)
+        vertex_count = 0
+        face_count = 0
+        with output.open("r", encoding="utf-8") as obj_file:
+            for line in obj_file:
+                if line.startswith("v "):
+                    vertex_count += 1
+                elif line.startswith("f "):
+                    face_count += 1
+
+        total_vertices += vertex_count
+        total_faces += face_count
 
         print(
             f"{component_id}: "
-            f"{len(vertices)} vertices, "
-            f"{len(faces)} faces"
+            f"{vertex_count} vertices, "
+            f"{face_count} faces"
         )
         print(f"  {output.name}")
         print(

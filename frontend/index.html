@@ -17,8 +17,7 @@
     </div>
     <div class="toolbar">
       <button id="openFile">Open WRL File</button>
-      <button id="selectWorkingDirectory">Working Folder</button>
-      <span id="workingDirectoryStatus" title="No working directory selected">Not set</span>
+      <button id="openFolderSetup" type="button">Folder Setup</button>
       <button id="resetView">Reset View</button>
       <button id="loadSharedGeometry">Build Component Scene</button>
       <button id="closeTopic" type="button" disabled>Close Topic</button>
@@ -137,6 +136,55 @@
       </div>
     </aside>
   </main>
+
+
+  <div id="folderSetupOverlay" class="folder-setup-overlay" hidden>
+    <section class="folder-setup-panel" role="dialog"
+             aria-modal="true" aria-labelledby="folderSetupTitle">
+      <h2 id="folderSetupTitle">WRL Component Explorer — Folder Setup</h2>
+      <p class="folder-setup-intro">
+        Configure the three separate locations used by the application.
+        Your original workshop assets are never used as a processing workspace.
+      </p>
+
+      <div class="folder-setting">
+        <div>
+          <h3>1. Source assets — topics</h3>
+          <p>Existing workshop topic folders containing the original WRL files.
+             The application reads from this location; it does not modify these sources.</p>
+          <code id="sourceDirectoryPath">Not configured</code>
+        </div>
+        <button type="button" data-folder-setting="sourceDirectory">Browse / Create</button>
+      </div>
+
+      <div class="folder-setting">
+        <div>
+          <h3>2. Local processing workspace</h3>
+          <p>Temporary processing, checkpoints and resumable cache.
+             Use local storage on BigMutha, not the NAS.</p>
+          <code id="workingDirectoryPath">Not configured</code>
+        </div>
+        <button type="button" data-folder-setting="workingDirectory">Browse / Create</button>
+      </div>
+
+      <div class="folder-setting">
+        <div>
+          <h3>3. Persistent generated scene output — meta</h3>
+          <p>Completed component hierarchies, OBJ geometry and metadata.
+             This is the permanent output location, normally on the NAS.</p>
+          <code id="outputDirectoryPath">Not configured</code>
+        </div>
+        <button type="button" data-folder-setting="outputDirectory">Browse / Create</button>
+      </div>
+
+      <div id="folderSetupStatus" class="folder-setup-status" role="status">
+        Configure all three folders to continue.
+      </div>
+      <div class="folder-setup-actions">
+        <button id="closeFolderSetup" type="button" disabled>Close</button>
+      </div>
+    </section>
+  </div>
 
   <script type="importmap">
   {

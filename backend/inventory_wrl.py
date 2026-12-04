@@ -2,6 +2,7 @@ from pathlib import Path
 import re
 import json
 import sys
+import math
 
 source = Path(sys.argv[1])
 output = Path(sys.argv[2])
@@ -13,6 +14,20 @@ field_pattern = re.compile(r"(\w+)(?:\s+(.*))?")
 number_pattern = re.compile(
     r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
 )
+
+def cable_flat_numbers(block, field_name):
+    # Reject non-finite tokens rather than silently skipping them.
+    if re.search(r"(?i)\b(?:nan|inf|infinity)\b", block):
+        raise ValueError(
+            f"CableFlat {field_name} contains a non-finite number"
+        )
+
+    values = [float(x) for x in number_pattern.findall(block)]
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError(
+            f"CableFlat {field_name} contains a non-finite number"
+        )
+    return values
 
 components = []
 component_stack = []
@@ -28,6 +43,8 @@ def new_component(def_name, opening_depth):
         "def": def_name,
         "open_depth": opening_depth,
         "fields": {},
+        "shape_pending": False,
+        "shape_depth": None,
         "transparency": 0.0,
         "transparency_found": False,
         "appearance_pending": False,
@@ -37,6 +54,9 @@ def new_component(def_name, opening_depth):
         "hose_pending": False,
         "hose_depth": None,
         "hose_lines": [],
+        "cable_flat_pending": False,
+        "cable_flat_depth": None,
+        "cable_flat_lines": [],
     }
 
 def parse_numbers(fields, key, count):
@@ -108,6 +128,80 @@ def parse_hose_geometry(lines):
     return {"objects": objects, "points": points, "tangents": tangents, "settings": settings}
 
 
+
+def parse_cable_flat_geometry(lines):
+    raw = "\n".join(lines)
+
+    def array_block(name):
+        match = re.search(
+            r"\b" + re.escape(name) + r"\s*\[(.*?)\]",
+            raw,
+            re.S,
+        )
+        return match.group(1) if match else None
+
+    def vectors(name):
+        block = array_block(name)
+        if block is None:
+            return None
+        values = cable_flat_numbers(block, name)
+        if len(values) % 3:
+            raise ValueError(
+                f"CableFlat {name} contains an incomplete 3D vector"
+            )
+        return [values[i:i + 3] for i in range(0, len(values), 3)]
+
+    def scalar(name):
+        match = re.search(
+            r"^\s*" + re.escape(name) + r"\s+(.+?)\s*$",
+            raw,
+            re.M,
+        )
+        if not match:
+            return None
+        values = cable_flat_numbers(match.group(1), name)
+        if len(values) != 1:
+            raise ValueError(f"CableFlat {name} must contain one number")
+        return values[0]
+
+    points = vectors("Points")
+    tangents = vectors("Tangents")
+    orientations = vectors("CrossOrientations")
+    per_segment = scalar("PointsPerSegment")
+    width = scalar("CrossWidth")
+    height = scalar("CrossHeight")
+
+    if any(value is None for value in (
+        points, tangents, orientations, per_segment, width, height
+    )):
+        raise ValueError(
+            "CableFlat is missing a required array or dimension field"
+        )
+
+    counts = (len(points), len(tangents), len(orientations))
+    if len(set(counts)) != 1:
+        raise ValueError(
+            "CableFlat array lengths differ: "
+            f"Points={counts[0]}, Tangents={counts[1]}, "
+            f"CrossOrientations={counts[2]}"
+        )
+    if len(points) < 2:
+        raise ValueError("CableFlat requires at least two points")
+    if per_segment < 1 or not per_segment.is_integer():
+        raise ValueError("CableFlat PointsPerSegment must be a positive integer")
+    if width <= 0 or height <= 0:
+        raise ValueError("CableFlat dimensions must be positive")
+
+    return {
+        "points": points,
+        "tangents": tangents,
+        "cross_orientations": orientations,
+        "points_per_segment": int(per_segment),
+        "cross_width": width,
+        "cross_height": height,
+    }
+
+
 def finish_component(state):
     fields = state["fields"]
 
@@ -156,7 +250,13 @@ def finish_component(state):
         "geometry_def": geometry_def,
         "geometry_node_type": geometry_node_type,
         "has_children": "children" in fields,
-        "procedural_geometry": parse_hose_geometry(state["hose_lines"]) if geometry_node_type == "HoseSplineFlow2" else None
+        "procedural_geometry": (
+            parse_hose_geometry(state["hose_lines"])
+            if geometry_node_type == "HoseSplineFlow2"
+            else parse_cable_flat_geometry(state["cable_flat_lines"])
+            if geometry_node_type == "CableFlat"
+            else None
+        )
     })
 
 def capture_field(state, line):
@@ -171,6 +271,9 @@ def capture_field(state, line):
 
     if key == "geometry" and re.match(r"HoseSplineFlow2\b", value):
         state["hose_pending"] = True
+
+    if key == "geometry" and re.match(r"CableFlat\b", value):
+        state["cable_flat_pending"] = True
 
     if key == "appearance" and re.match(r"Appearance\b", value):
         state["appearance_pending"] = True
@@ -215,10 +318,18 @@ def process_line(line):
 
     current = component_stack[-1] if component_stack else None
 
+    if current is not None and re.match(r"^\s*Shape\b", clean_line):
+        current["shape_pending"] = True
+
     # Capture fields before processing braces on this line.
     if current is not None:
         if depth == current["open_depth"]:
             capture_field(current, clean_line)
+
+        elif current["shape_depth"] is not None and depth == current["shape_depth"]:
+            nested_field = field_pattern.match(clean_line.strip())
+            if nested_field and nested_field.group(1) == "geometry":
+                capture_field(current, clean_line)
 
         elif (
             current["appearance_depth"] is not None
@@ -256,6 +367,9 @@ def process_line(line):
     if current is not None and current["hose_depth"] is not None and depth >= current["hose_depth"]:
         current["hose_lines"].append(clean_line)
 
+    if current is not None and current["cable_flat_depth"] is not None and depth >= current["cable_flat_depth"]:
+        current["cable_flat_lines"].append(clean_line)
+
     for char in line:
         if char == "\n":
             if comment:
@@ -289,6 +403,10 @@ def process_line(line):
                 current["hose_depth"] = depth
                 current["hose_pending"] = False
 
+            if current is not None and current["cable_flat_pending"]:
+                current["cable_flat_depth"] = depth
+                current["cable_flat_pending"] = False
+
             if pending_def is not None:
                 component_stack.append(
                     new_component(pending_def, depth)
@@ -297,6 +415,10 @@ def process_line(line):
                 current = component_stack[-1]
 
             elif current is not None:
+                if current["shape_pending"]:
+                    current["shape_depth"] = depth
+                    current["shape_pending"] = False
+
                 if (
                     current["appearance_pending"]
                     and depth == current["open_depth"] + 1
@@ -315,6 +437,13 @@ def process_line(line):
         elif char == "}":
             if (
                 current is not None
+                and current["shape_depth"] is not None
+                and depth == current["shape_depth"]
+            ):
+                current["shape_depth"] = None
+
+            if (
+                current is not None
                 and current["material_depth"] is not None
                 and depth == current["material_depth"]
             ):
@@ -331,6 +460,9 @@ def process_line(line):
 
             if current is not None and current["hose_depth"] is not None and depth < current["hose_depth"]:
                 current["hose_depth"] = None
+
+            if current is not None and current["cable_flat_depth"] is not None and depth < current["cable_flat_depth"]:
+                current["cable_flat_depth"] = None
 
             if (
                 component_stack

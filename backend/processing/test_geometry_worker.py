@@ -492,5 +492,91 @@ class GeometryWorkerTests(unittest.TestCase):
             )
 
 
+    def test_cable_flat_export_and_resume(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+
+            source = root / "source.wrl"
+            source.write_text(
+                "DEF cablePart ObjectVM { geometry CableFlat { } }\\n",
+                encoding="utf-8",
+            )
+
+            procedural = {
+                "points": [[0, 0, 0], [2, 0, 0]],
+                "tangents": [[1, 0, 0], [1, 0, 0]],
+                "cross_orientations": [[0, 1, 0], [0, 1, 0]],
+                "points_per_segment": 2,
+                "cross_width": 0.5,
+                "cross_height": 0.1,
+            }
+
+            inventory = root / "inventory.json"
+            inventory.write_text(
+                json.dumps([{
+                    "def": "cablePart",
+                    "geometry_type": "INLINE",
+                    "geometry_node_type": "CableFlat",
+                    "procedural_geometry": procedural,
+                }]),
+                encoding="utf-8",
+            )
+
+            catalogue = root / "catalogue.json"
+            catalogue.write_text(
+                json.dumps({"geometries": {}}),
+                encoding="utf-8",
+            )
+
+            manager = JobManager.create(
+                root / "job",
+                source,
+                {"test": "cable-flat-export"},
+            )
+
+            result = run_geometry_job(
+                manager,
+                source,
+                inventory,
+                catalogue,
+            )
+
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["total"], 1)
+            self.assertEqual(result["completed"], 1)
+            self.assertEqual(result["failed"], 0)
+
+            obj_path = root / "job/resources/inline_cablePart.obj"
+            self.assertTrue(obj_path.is_file())
+
+            obj_text = obj_path.read_text(encoding="utf-8")
+            vertices = [
+                line for line in obj_text.splitlines()
+                if line.startswith("v ")
+            ]
+            faces = [
+                line for line in obj_text.splitlines()
+                if line.startswith("f ")
+            ]
+
+            self.assertGreater(len(vertices), 8)
+            self.assertGreater(len(faces), 0)
+            self.assertTrue(all(
+                len(line.split()) == 4 for line in faces
+            ))
+
+            resumed = run_geometry_job(
+                JobManager(root / "job"),
+                source,
+                inventory,
+                catalogue,
+            )
+
+            self.assertEqual(resumed["status"], "completed")
+            self.assertEqual(resumed["total"], 1)
+            self.assertEqual(resumed["skipped"], 1)
+            self.assertEqual(resumed["completed"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

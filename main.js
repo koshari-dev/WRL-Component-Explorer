@@ -2,6 +2,8 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
@@ -54,7 +56,9 @@ function createWindow() {
 ipcMain.handle('select-wrl', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Open Cortona3D WRL file',
-    defaultPath: lastWrlDirectory || undefined,
+    defaultPath: lastWrlDirectory ||
+      (await readExplorerSettings()).sourceDirectory ||
+      undefined,
     properties: ['openFile'],
     filters: [
       { name: 'VRML files', extensions: ['wrl', 'wrz'] },
@@ -188,6 +192,279 @@ ipcMain.handle('load-hose-resource', async (_event, hoseId) => {
 
 
 
+
+async function copyDirectoryContents(sourceDir, destinationDir) {
+  const entries = await fs.readdir(sourceDir, { withFileTypes: true });
+
+  for (const entry of entries) {
+    const source = path.join(sourceDir, entry.name);
+    const destination = path.join(destinationDir, entry.name);
+
+    if (entry.isDirectory()) {
+      await fs.mkdir(destination);
+      await copyDirectoryContents(source, destination);
+    } else if (entry.isFile()) {
+      await pipeline(
+        createReadStream(source),
+        createWriteStream(destination, { flags: 'wx' })
+      );
+    } else {
+      throw new Error(`Unsupported filesystem entry during publication: ${source}`);
+    }
+  }
+}
+
+
+async function validatePublishedScene(exportsDir) {
+  const root = path.resolve(exportsDir);
+
+  for (const name of [
+    'component_hierarchy.json',
+    'geometry_catalogue.json',
+    'geometry_manifest.json'
+  ]) {
+    await fs.access(path.join(root, name));
+  }
+
+  const manifest = JSON.parse(
+    await fs.readFile(path.join(root, 'geometry_manifest.json'), 'utf8')
+  );
+
+  if (!manifest.resources || typeof manifest.resources !== 'object' ||
+      Array.isArray(manifest.resources)) {
+    throw new Error('Invalid geometry resources manifest');
+  }
+
+  const resolveResource = (filename, expectedDirectory, extension) => {
+    if (typeof filename !== 'string') {
+      throw new Error('Resource filename is missing or invalid');
+    }
+
+    const relative = filename.split(/[\\/]/);
+
+    if (
+      path.isAbsolute(filename) ||
+      relative.length !== 2 ||
+      relative[0] !== expectedDirectory ||
+      relative[1] === '.' ||
+      relative[1] === '..' ||
+      !relative[1].endsWith(extension)
+    ) {
+      throw new Error(`Unsafe resource filename: ${filename}`);
+    }
+
+    const resolved = path.resolve(root, filename);
+    const fromRoot = path.relative(root, resolved);
+
+    if (
+      !fromRoot ||
+      fromRoot.startsWith('..') ||
+      path.isAbsolute(fromRoot)
+    ) {
+      throw new Error(`Resource path escapes publication: ${filename}`);
+    }
+
+    return resolved;
+  };
+
+  for (const [id, resource] of Object.entries(manifest.resources)) {
+    if (!resource || typeof resource !== 'object') {
+      throw new Error(`Invalid geometry resource: ${id}`);
+    }
+
+    const filename = resolveResource(
+      resource.filename,
+      'geometries',
+      '.obj'
+    );
+
+    const stat = await fs.stat(filename);
+    if (!stat.isFile()) {
+      throw new Error(`Geometry resource is not a file: ${filename}`);
+    }
+  }
+
+  const hoseResources = manifest.hose_resources || {};
+
+  if (
+    typeof hoseResources !== 'object' ||
+    Array.isArray(hoseResources)
+  ) {
+    throw new Error('Invalid hose resources manifest');
+  }
+
+  for (const [id, resource] of Object.entries(hoseResources)) {
+    if (
+      !resource ||
+      typeof resource !== 'object' ||
+      resource.node_type !== 'HoseSplineFlow2' ||
+      typeof resource.component_id !== 'string' ||
+      !resource.component_id
+    ) {
+      throw new Error(`Invalid hose resource entry: ${id}`);
+    }
+
+    const filename = resolveResource(
+      resource.filename,
+      'hose_resources',
+      '.json'
+    );
+
+    const stat = await fs.stat(filename);
+    if (!stat.isFile()) {
+      throw new Error(`Hose resource is not a file: ${filename}`);
+    }
+
+    const data = JSON.parse(await fs.readFile(filename, 'utf8'));
+
+    const isPlaceholder =
+      data.status === 'placeholder' &&
+      data.reason === 'hose geometry export deferred';
+
+    const hasGeometry =
+      Array.isArray(data.sampled_spine) &&
+      data.sampled_spine.length > 0;
+
+    if (
+      data.format !== 'hose-spline-flow2-v1' ||
+      data.component_id !== resource.component_id ||
+      !(isPlaceholder || hasGeometry)
+    ) {
+      throw new Error(`Invalid hose resource contents: ${filename}`);
+    }
+  }
+
+  if (
+    !manifest.components ||
+    typeof manifest.components !== 'object' ||
+    Array.isArray(manifest.components)
+  ) {
+    throw new Error('Invalid component geometry manifest');
+  }
+
+  for (const [def, component] of Object.entries(manifest.components)) {
+    if (!component || typeof component !== 'object') {
+      throw new Error(`Invalid component manifest entry: ${def}`);
+    }
+
+    if (component.geometry_id == null) {
+      if (component.geometry_type != null) {
+        throw new Error(
+          `Component ${def} declares geometry type ${component.geometry_type} but has no geometry mapping`
+        );
+      }
+      continue;
+    }
+
+    const resource = manifest.resources[component.geometry_id];
+
+    if (!resource) {
+      throw new Error(
+        `Component ${def} references missing geometry resource: ${component.geometry_id}`
+      );
+    }
+
+    if (
+      typeof component.filename !== 'string' ||
+      component.filename !== resource.filename
+    ) {
+      throw new Error(
+        `Component ${def} has an invalid geometry filename mapping`
+      );
+    }
+  }
+
+  return true;
+}
+
+
+async function publishSceneExports(
+  exportsDir,
+  outputRoot,
+  safeName,
+  sourceHash,
+  source,
+  sourceStat
+) {
+  const publicationName = `${safeName}-${sourceHash.slice(0, 12)}`;
+  const publicationDir = path.join(outputRoot, publicationName);
+  const markerPath = path.join(publicationDir, 'publication.json');
+
+  // Reuse a valid publication; preserve invalid matching publications.
+  try {
+    const marker = JSON.parse(await fs.readFile(markerPath, 'utf8'));
+
+    if (
+      marker.sourceHash !== sourceHash ||
+      marker.sourceSize !== sourceStat.size
+    ) {
+      throw new Error(
+        `An existing publication conflicts with this source: ${publicationDir}`
+      );
+    }
+
+    try {
+      await validatePublishedScene(publicationDir);
+      return publicationDir;
+    } catch (validationError) {
+      const backupDir = `${publicationDir}.invalid-${Date.now()}`;
+      await fs.rename(publicationDir, backupDir);
+      console.warn(
+        `Preserved invalid publication at ${backupDir}: ${validationError.message}`
+      );
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+
+  // Never merge with or overwrite an existing directory.
+  try {
+    await fs.access(publicationDir);
+    throw new Error(
+      `Output already exists without a matching publication record: ${publicationDir}`
+    );
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+
+  const stagingDir = path.join(
+    outputRoot,
+    `.publishing-${publicationName}-${process.pid}-${Date.now()}`
+  );
+
+  try {
+    await fs.mkdir(stagingDir);
+
+    await copyDirectoryContents(exportsDir, stagingDir);
+
+    await validatePublishedScene(stagingDir);
+
+    const publication = {
+      format: 'wrl-component-explorer-publication-v1',
+      sourceHash,
+      sourcePath: source,
+      sourceSize: sourceStat.size,
+      publishedAt: new Date().toISOString()
+    };
+
+    await fs.writeFile(
+      path.join(stagingDir, 'publication.json'),
+      JSON.stringify(publication, null, 2) + '\n',
+      { flag: 'wx' }
+    );
+
+    await fs.rename(stagingDir, publicationDir);
+    return publicationDir;
+  } catch (error) {
+    try {
+      await fs.rm(stagingDir, { recursive: true, force: true });
+    } catch {}
+    throw new Error(
+      `Could not publish scene to ${publicationDir}: ${error.message}`
+    );
+  }
+}
+
 // GENERAL WRL PROCESSING PIPELINE
 ipcMain.handle('process-wrl', async (event, sourcePath) => {
   const sendProgress = (data) => {
@@ -245,16 +522,17 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
     .digest('hex');
 
   const settings = await readExplorerSettings();
-  if (!settings.workingDirectory) {
-    throw new Error('Please select a Working Parts Directory first');
+  const validation = await validateExplorerSettings(source);
+
+  if (!validation.valid) {
+    throw new Error(
+      'Folder setup is incomplete or invalid:\n' +
+      validation.errors.join('\n')
+    );
   }
 
   const workingRoot = path.resolve(settings.workingDirectory);
-  const workingStat = await fs.stat(workingRoot);
-
-  if (!workingStat.isDirectory()) {
-    throw new Error('The Working Parts Directory is not a directory');
-  }
+  const outputRoot = path.resolve(settings.outputDirectory);
 
   const safeName = path.basename(source, path.extname(source))
     .replace(/[^A-Za-z0-9._-]+/g, '_')
@@ -282,7 +560,7 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
       ));
 
       if (
-        metadata.cacheVersion !== 3 ||
+        metadata.cacheVersion !== 4 ||
         metadata.sourceHash !== sourceHash ||
         metadata.sourceSize !== sourceStat.size ||
         typeof metadata.sourcePath !== 'string'
@@ -412,7 +690,22 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
 
       if (!complete) continue;
 
-      activeWorkspaceExports = exportsDir;
+      let publishedExports;
+      try {
+        publishedExports = await publishSceneExports(
+          exportsDir,
+          outputRoot,
+          safeName,
+          sourceHash,
+          source,
+          sourceStat
+        );
+      } catch (error) {
+        error.publicationFailure = true;
+        throw error;
+      }
+
+      activeWorkspaceExports = publishedExports;
 
       sendProgress({
         type: 'complete',
@@ -435,7 +728,8 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
         cached: true,
         source,
         workspace,
-        exportsDirectory: exportsDir,
+        exportsDirectory: publishedExports,
+        workspaceExportsDirectory: exportsDir,
         componentCount: manifest.component_count ??
           Object.keys(manifest.components || {}).length,
         geometryCount:
@@ -443,7 +737,9 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
         objGeometryCount: Object.keys(resources).length,
         hoseResourceCount: Object.keys(hoseResources).length
       };
-    } catch {
+    } catch (error) {
+      if (error.publicationFailure) throw error;
+
       // Ignore incomplete, unreadable or invalid workspaces.
       continue;
     }
@@ -745,7 +1041,7 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
 
     // Register the cache only after the complete pipeline is verified.
     const metadata = {
-      cacheVersion: 3,
+      cacheVersion: 4,
       sourceHash,
       sourcePath: source,
       sourceSize: sourceStat.size,
@@ -757,7 +1053,16 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
       JSON.stringify(metadata, null, 2) + '\n'
     );
 
-    activeWorkspaceExports = exportsDir;
+    const publishedExports = await publishSceneExports(
+      exportsDir,
+      outputRoot,
+      safeName,
+      sourceHash,
+      source,
+      sourceStat
+    );
+
+    activeWorkspaceExports = publishedExports;
 
     sendProgress({
       type: 'complete',
@@ -774,7 +1079,8 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
       cached: false,
       source,
       workspace,
-      exportsDirectory: exportsDir,
+      exportsDirectory: publishedExports,
+      workspaceExportsDirectory: exportsDir,
       componentCount: builtManifest.component_count ??
         Object.keys(builtManifest.components || {}).length,
       geometryCount:
@@ -825,41 +1131,190 @@ async function readExplorerSettings() {
   }
 }
 
-ipcMain.handle('get-working-directory', async () => {
-  const settings = await readExplorerSettings();
-  return settings.workingDirectory || null;
-});
 
-ipcMain.handle('select-working-directory', async () => {
-  const settings = await readExplorerSettings();
+async function saveExplorerSettings(settings) {
+  const settingsPath = path.join(app.getPath('userData'), 'settings.json');
+  await fs.mkdir(path.dirname(settingsPath), { recursive: true });
+  await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
+}
 
+
+function pathIsWithin(parent, child) {
+  const relative = path.relative(parent, child);
+  return relative === '' ||
+    (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+async function checkDirectoryWritable(directory, label) {
+  const probe = path.join(
+    directory,
+    `.wrl-explorer-write-test-${process.pid}-${Date.now()}`
+  );
+
+  try {
+    await fs.writeFile(probe, 'test', { flag: 'wx' });
+    await fs.unlink(probe);
+  } catch (error) {
+    try { await fs.unlink(probe); } catch {}
+    throw new Error(`${label} is not writable: ${error.message}`);
+  }
+}
+
+async function validateExplorerSettings(sourceFile = null) {
+  const settings = await readExplorerSettings();
+  const errors = [];
+  const required = [
+    ['sourceDirectory', 'Source assets (topics)'],
+    ['workingDirectory', 'Local processing workspace'],
+    ['outputDirectory', 'Persistent scene output (meta)']
+  ];
+
+  for (const [key, label] of required) {
+    if (!settings[key]) errors.push(`${label} folder has not been selected.`);
+  }
+
+  if (errors.length) return { valid: false, errors };
+
+  const directories = {};
+
+  for (const [key, label] of required) {
+    try {
+      const resolved = path.resolve(settings[key]);
+      const stat = await fs.stat(resolved);
+
+      if (!stat.isDirectory()) {
+        errors.push(`${label} is not a directory.`);
+        continue;
+      }
+
+      directories[key] = resolved;
+    } catch (error) {
+      errors.push(`${label} cannot be accessed: ${error.message}`);
+    }
+  }
+
+  if (errors.length) return { valid: false, errors };
+
+  const { sourceDirectory, workingDirectory, outputDirectory } = directories;
+
+  try {
+    await fs.readdir(sourceDirectory);
+  } catch (error) {
+    errors.push(`Source assets folder cannot be read: ${error.message}`);
+  }
+
+  if (sourceFile) {
+    const resolvedSource = path.resolve(sourceFile);
+    if (!pathIsWithin(sourceDirectory, resolvedSource)) {
+      errors.push('The selected WRL file is outside the configured topics folder.');
+    }
+  }
+
+  if (workingDirectory.includes('/gvfs/') ||
+      workingDirectory.startsWith('/run/user/') &&
+      workingDirectory.includes('smb-share:')) {
+    errors.push('The processing workspace must be on local storage, not a GVFS/SMB mount.');
+  } else {
+    try {
+      await checkDirectoryWritable(workingDirectory, 'Processing workspace');
+    } catch (error) {
+      errors.push(error.message);
+    }
+  }
+
+  try {
+    await checkDirectoryWritable(outputDirectory, 'Persistent scene output');
+  } catch (error) {
+    errors.push(error.message);
+  }
+
+  const keys = Object.keys(directories);
+  for (let i = 0; i < keys.length; i++) {
+    for (let j = i + 1; j < keys.length; j++) {
+      const a = directories[keys[i]];
+      const b = directories[keys[j]];
+
+      if (pathIsWithin(a, b) || pathIsWithin(b, a)) {
+        errors.push('Source, workspace and output folders must be separate and must not contain one another.');
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+const EXPLORER_DIRECTORY_SETTINGS = {
+  sourceDirectory: {
+    title: 'Select Workshop Source Assets (topics)'
+  },
+  workingDirectory: {
+    title: 'Select Local Processing Workspace'
+  },
+  outputDirectory: {
+    title: 'Select Persistent Generated Scene Output (meta)'
+  }
+};
+
+async function selectExplorerDirectory(settingKey) {
+  const definition = EXPLORER_DIRECTORY_SETTINGS[settingKey];
+
+  if (!definition) {
+    throw new Error('Invalid folder setting');
+  }
+
+  const settings = await readExplorerSettings();
   const options = {
-    title: 'Select Working Parts Directory',
+    title: definition.title,
     properties: ['openDirectory', 'createDirectory']
   };
 
-  if (settings.workingDirectory) {
-    options.defaultPath = settings.workingDirectory;
+  if (settings[settingKey]) {
+    options.defaultPath = settings[settingKey];
   }
 
   const result = await dialog.showOpenDialog(mainWindow, options);
 
   if (result.canceled || !result.filePaths.length) return null;
 
-  const selectedPath = result.filePaths[0];
+  const selectedPath = path.resolve(result.filePaths[0]);
   const stat = await fs.stat(selectedPath);
 
   if (!stat.isDirectory()) {
     throw new Error('The selected location is not a directory');
   }
 
-  settings.workingDirectory = selectedPath;
-
-  const settingsPath = path.join(app.getPath('userData'), 'settings.json');
-  await fs.mkdir(path.dirname(settingsPath), { recursive: true });
-  await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
+  settings[settingKey] = selectedPath;
+  await saveExplorerSettings(settings);
 
   return selectedPath;
+}
+
+ipcMain.handle('validate-explorer-settings', async () => {
+  return validateExplorerSettings();
+});
+
+ipcMain.handle('get-explorer-settings', async () => {
+  const settings = await readExplorerSettings();
+
+  return {
+    sourceDirectory: settings.sourceDirectory || null,
+    workingDirectory: settings.workingDirectory || null,
+    outputDirectory: settings.outputDirectory || null
+  };
+});
+
+ipcMain.handle('select-explorer-directory', async (_event, settingKey) => {
+  return selectExplorerDirectory(settingKey);
+});
+
+// Retain the existing handlers until the new setup interface replaces them.
+ipcMain.handle('get-working-directory', async () => {
+  const settings = await readExplorerSettings();
+  return settings.workingDirectory || null;
+});
+
+ipcMain.handle('select-working-directory', async () => {
+  return selectExplorerDirectory('workingDirectory');
 });
 
 app.whenReady().then(() => {
