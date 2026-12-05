@@ -1120,12 +1120,15 @@ document.getElementById('exportVisibleObjects').addEventListener('click', async 
     }
 
     const manifest = {
-      format: 'wrl-component-explorer-obj-zip-v1',
+      format: 'wrl-component-explorer-obj-zip-v2',
+      coordinateSystem: 'original WRL model-root coordinates',
+      placement: 'assembly transforms baked into OBJ vertex coordinates',
+      freeCADImport: 'Import all OBJ files without applying additional placement transforms',
       createdAt: new Date().toISOString(),
       exportScope: 'all effectively visible components with OBJ geometry',
       componentCount: objects.length,
-      components: objects.map(({ filename, componentDef, componentName, geometryId, centre, vertexCount }) => ({
-        filename, componentDef, componentName, geometryId, centre, vertexCount
+      components: objects.map(({ filename, componentDef, componentName, geometryId, assemblyTransform, vertexCount }) => ({
+        filename, componentDef, componentName, geometryId, assemblyTransform, vertexCount
       }))
     };
 

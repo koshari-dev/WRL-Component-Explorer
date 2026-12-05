@@ -27,6 +27,10 @@ export function collectVisibleComponentObjects(model) {
 
   model.updateMatrixWorld(true);
 
+  // Remove the viewer's assembly-centering transform.
+  // All exported geometry will use the original WRL model-root coordinates.
+  const inverseModelMatrix = model.matrixWorld.clone().invert();
+
   const exporter = new OBJExporter();
   const objects = [];
   const usedNames = new Set();
@@ -43,21 +47,21 @@ export function collectVisibleComponentObjects(model) {
 
     if (!mesh) return;
 
-    mesh.updateMatrix();
+    // Convert the complete mesh world transform into original WRL
+    // model-root coordinates, excluding the viewer's centering offset.
+    const assemblyMatrix = inverseModelMatrix.clone()
+      .multiply(mesh.matrixWorld);
 
-    // Clone the shared geometry so the cached scene geometry is untouched.
+    // Clone shared geometry so cached scene geometry remains untouched.
+    // Bake assembly placement directly into OBJ vertex coordinates.
     const geometry = mesh.geometry.clone();
-    geometry.applyMatrix4(mesh.matrix);
+    geometry.applyMatrix4(assemblyMatrix);
     geometry.computeBoundingBox();
 
     if (!geometry.boundingBox) {
       geometry.dispose();
       return;
     }
-
-    const centre = new THREE.Vector3();
-    geometry.boundingBox.getCenter(centre);
-    geometry.translate(-centre.x, -centre.y, -centre.z);
 
     const componentName =
       group.userData.componentName || group.name || group.userData.def;
@@ -87,7 +91,7 @@ export function collectVisibleComponentObjects(model) {
       componentDef: group.userData.def,
       componentName,
       geometryId: mesh.userData.geometryId || null,
-      centre: [centre.x, centre.y, centre.z],
+      assemblyTransform: assemblyMatrix.toArray(),
       vertexCount: geometry.getAttribute('position')?.count || 0,
       objText
     });
