@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildComponentScene } from './scene-engine.js';
 import { MeasurementTool } from './measurement.js';
+import { collectVisibleComponentObjects } from './obj-zip-export.js';
 const viewport = document.getElementById('viewport');
 
 const scene = new THREE.Scene();
@@ -1038,6 +1039,7 @@ async function buildAndDisplayComponentScene() {
   } finally {
     button.disabled = false;
     closeButton.disabled = !loadedModel;
+    document.getElementById('exportVisibleObjects').disabled = !loadedModel;
   }
 }
 
@@ -1092,6 +1094,7 @@ function closeCurrentTopic() {
   updateAxesOrigin();
 
   document.getElementById('closeTopic').disabled = true;
+  document.getElementById('exportVisibleObjects').disabled = true;
   document.getElementById('viewportStatus').textContent =
     'Topic closed. Source file remains selected.';
 }
@@ -1100,6 +1103,50 @@ document.getElementById('closeTopic').addEventListener(
   'click',
   closeCurrentTopic
 );
+
+document.getElementById('exportVisibleObjects').addEventListener('click', async () => {
+  const button = document.getElementById('exportVisibleObjects');
+  const status = document.getElementById('viewportStatus');
+  if (!loadedModel || button.disabled) return;
+
+  button.disabled = true;
+  try {
+    status.textContent = 'Preparing visible component OBJ files...';
+    const objects = collectVisibleComponentObjects(loadedModel);
+
+    if (!objects.length) {
+      status.textContent = 'No visible components with OBJ geometry to export.';
+      return;
+    }
+
+    const manifest = {
+      format: 'wrl-component-explorer-obj-zip-v1',
+      createdAt: new Date().toISOString(),
+      exportScope: 'all effectively visible components with OBJ geometry',
+      componentCount: objects.length,
+      components: objects.map(({ filename, componentDef, componentName, geometryId, centre, vertexCount }) => ({
+        filename, componentDef, componentName, geometryId, centre, vertexCount
+      }))
+    };
+
+    status.textContent = `Creating ZIP archive (${objects.length} OBJ files)...`;
+    const result = await window.wrlExplorer.saveVisibleObjZip({
+      files: objects.map(({ filename, objText }) => ({ filename, content: objText })),
+      manifest
+    });
+
+    if (result?.saved) {
+      status.textContent = `Exported ${objects.length} OBJ files to ${result.path}`;
+    } else {
+      status.textContent = 'OBJ ZIP export cancelled.';
+    }
+  } catch (error) {
+    status.textContent = 'OBJ ZIP export failed: ' + error.message;
+    console.error('OBJ ZIP export failed:', error);
+  } finally {
+    button.disabled = !loadedModel;
+  }
+});
 
 document.getElementById('loadSharedGeometry').addEventListener('click', async () => {
   try {

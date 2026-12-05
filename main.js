@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from 'node:crypto';
+import { deflateRawSync } from 'node:zlib';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const execFileAsync = promisify(execFile);
@@ -1316,6 +1317,159 @@ ipcMain.handle('get-working-directory', async () => {
 ipcMain.handle('select-working-directory', async () => {
   return selectExplorerDirectory('workingDirectory');
 });
+
+
+function crc32(buffer) {
+  let crc = 0xffffffff;
+
+  for (const byte of buffer) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) {
+      crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+  }
+
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function createZipArchive(entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  const now = new Date();
+  const dosTime =
+    (now.getHours() << 11) |
+    (now.getMinutes() << 5) |
+    Math.floor(now.getSeconds() / 2);
+  const dosDate =
+    ((Math.max(1980, now.getFullYear()) - 1980) << 9) |
+    ((now.getMonth() + 1) << 5) |
+    now.getDate();
+
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name, 'utf8');
+    const data = Buffer.isBuffer(entry.data)
+      ? entry.data
+      : Buffer.from(entry.data, 'utf8');
+    const compressed = deflateRawSync(data);
+    const checksum = crc32(data);
+
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt16LE(dosTime, 10);
+    local.writeUInt16LE(dosDate, 12);
+    local.writeUInt32LE(checksum, 14);
+    local.writeUInt32LE(compressed.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    local.writeUInt16LE(0, 28);
+
+    localParts.push(local, name, compressed);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0x0800, 8);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt16LE(dosTime, 12);
+    central.writeUInt16LE(dosDate, 14);
+    central.writeUInt32LE(checksum, 16);
+    central.writeUInt32LE(compressed.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(0, 38);
+    central.writeUInt32LE(offset, 42);
+
+    centralParts.push(central, name);
+    offset += local.length + name.length + compressed.length;
+  }
+
+  const centralDirectory = Buffer.concat(centralParts);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(0, 4);
+  end.writeUInt16LE(0, 6);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(centralDirectory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  end.writeUInt16LE(0, 20);
+
+  return Buffer.concat([...localParts, centralDirectory, end]);
+}
+
+ipcMain.handle('save-visible-obj-zip', async (_event, payload) => {
+  if (
+    !payload ||
+    !Array.isArray(payload.files) ||
+    payload.files.length === 0 ||
+    payload.files.length > 10000 ||
+    !payload.manifest ||
+    typeof payload.manifest !== 'object'
+  ) {
+    throw new Error('Invalid OBJ ZIP export data');
+  }
+
+  const entries = [];
+  const names = new Set();
+
+  for (const file of payload.files) {
+    if (
+      !file ||
+      typeof file.filename !== 'string' ||
+      typeof file.content !== 'string'
+    ) {
+      throw new Error('Invalid OBJ export entry');
+    }
+
+    const filename = path.basename(file.filename);
+    if (
+      !filename.toLowerCase().endsWith('.obj') ||
+      filename !== file.filename ||
+      names.has(filename.toLowerCase())
+    ) {
+      throw new Error(`Invalid or duplicate OBJ filename: ${file.filename}`);
+    }
+
+    names.add(filename.toLowerCase());
+    entries.push({ name: filename, data: file.content });
+  }
+
+  entries.push({
+    name: 'export_manifest.json',
+    data: JSON.stringify(payload.manifest, null, 2)
+  });
+
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: 'Export Visible Component Objects',
+    defaultPath: 'visible_components.zip',
+    filters: [{ name: 'ZIP archive', extensions: ['zip'] }]
+  });
+
+  if (result.canceled || !result.filePath) {
+    return { saved: false };
+  }
+
+  const archive = createZipArchive(entries);
+  await fs.writeFile(result.filePath, archive);
+
+  return {
+    saved: true,
+    path: result.filePath,
+    fileCount: payload.files.length,
+    archiveBytes: archive.length
+  };
+});
+
 
 app.whenReady().then(() => {
   createWindow();
