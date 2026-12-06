@@ -19,6 +19,31 @@ function getBackendDirectory() {
     : path.join(__dirname, 'backend');
 }
 
+function getPythonExecutable() {
+  if (app.isPackaged && process.platform === 'win32') {
+    return path.join(process.resourcesPath, 'python', 'python.exe');
+  }
+  if (process.platform === 'win32') return 'python';
+  return app.isPackaged ? '/usr/bin/python3' : 'python3';
+}
+
+async function runGrennyCache(args, libraryRoot) {
+  if (!libraryRoot) {
+    throw new Error('Grenny Workbench is optional and has not been configured.');
+  }
+
+  const script = path.join(getBackendDirectory(), 'grenny_cache.py');
+  const { stdout } = await execFileAsync(
+    getPythonExecutable(),
+    [script, ...args, '--library-root', libraryRoot],
+    { maxBuffer: 5 * 1024 * 1024 }
+  );
+
+  const result = JSON.parse(stdout);
+  if (!result.ok) throw new Error(result.error || 'Grenny cache operation failed');
+  return result;
+}
+
 // Active per-WRL workspace. Null means use the original exports directory.
 let activeWorkspaceExports = null;
 
@@ -466,8 +491,64 @@ async function publishSceneExports(
   }
 }
 
-// GENERAL WRL PROCESSING PIPELINE
-ipcMain.handle('process-wrl', async (event, sourcePath) => {
+// GRENNY WORKBENCH — OPTIONAL, READ-ONLY LIBRARY
+async function getGrennyLibraryRoot() {
+  const settings = await readExplorerSettings();
+  if (!settings.grennyLibraryRoot) {
+    throw new Error('Grenny Workbench is not configured. Select its library folder in Folder Setup to use this optional feature.');
+  }
+  return settings.grennyLibraryRoot;
+}
+
+ipcMain.handle('grenny-publications', async () => {
+  const root = await getGrennyLibraryRoot();
+  return (await runGrennyCache(['publications'], root)).publications;
+});
+
+ipcMain.handle('grenny-files', async (_event, options = {}) => {
+  const root = await getGrennyLibraryRoot();
+  const args = ['files', '--limit', '200'];
+
+  if (options.folder) args.push('--folder', String(options.folder));
+  if (options.search) args.push('--search', String(options.search));
+  if (Number.isInteger(options.offset) && options.offset > 0) {
+    args.push('--offset', String(options.offset));
+  }
+
+  return (await runGrennyCache(args, root)).files;
+});
+
+ipcMain.handle('grenny-stage-file', async (_event, selection) => {
+  if (!selection || typeof selection.folder !== 'string' ||
+      typeof selection.name !== 'string' ||
+      typeof selection.last_modified !== 'string') {
+    throw new Error('Invalid Grenny cache selection');
+  }
+
+  const settings = await readExplorerSettings();
+  const validation = await validateExplorerSettings();
+
+  if (!validation.valid) {
+    throw new Error(
+      'Folder setup is incomplete or invalid:\n' +
+      validation.errors.join('\n')
+    );
+  }
+
+  const libraryRoot = await getGrennyLibraryRoot();
+
+  const result = await runGrennyCache([
+    'stage',
+    '--folder', selection.folder,
+    '--name', selection.name,
+    '--last-modified', selection.last_modified,
+    '--destination-root', settings.workingDirectory
+  ], libraryRoot);
+
+  return result.staged;
+});
+
+ipcMain.handle('process-wrl', async (event, sourcePath, sourceOrigin = 'local') => {
   const sendProgress = (data) => {
     if (!event.sender.isDestroyed()) {
       event.sender.send('wrl-progress', data);
@@ -523,17 +604,36 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
     .digest('hex');
 
   const settings = await readExplorerSettings();
-  const validation = await validateExplorerSettings(source);
-
-  if (!validation.valid) {
-    throw new Error(
-      'Folder setup is incomplete or invalid:\n' +
-      validation.errors.join('\n')
-    );
-  }
-
   const workingRoot = path.resolve(settings.workingDirectory);
   const outputRoot = path.resolve(settings.outputDirectory);
+
+  if (sourceOrigin === 'grenny') {
+    const validation = await validateExplorerSettings();
+    if (!validation.valid) {
+      throw new Error(
+        'Folder setup is incomplete or invalid:\n' +
+        validation.errors.join('\n')
+      );
+    }
+
+    const importRoot = path.resolve(workingRoot, 'Grenny Imports');
+    const realImportRoot = await fs.realpath(importRoot);
+    const realSource = await fs.realpath(source);
+
+    if (!pathIsWithin(realImportRoot, realSource)) {
+      throw new Error('Grenny source is outside the staged import folder');
+    }
+  } else if (sourceOrigin === 'local') {
+    const validation = await validateExplorerSettings(source);
+    if (!validation.valid) {
+      throw new Error(
+        'Folder setup is incomplete or invalid:\n' +
+        validation.errors.join('\n')
+      );
+    }
+  } else {
+    throw new Error('Unknown WRL source type');
+  }
 
   const safeName = path.basename(source, path.extname(source))
     .replace(/[^A-Za-z0-9._-]+/g, '_')
@@ -775,7 +875,7 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
   const catalogue = path.join(exportsDir, 'geometry_catalogue.json');
   const manifest = path.join(exportsDir, 'geometry_manifest.json');
 
-  const python = '/usr/bin/python3';
+  const python = getPythonExecutable();
   const backend = getBackendDirectory();
 
   const run = async (script, args, stageIndex) => {
@@ -899,9 +999,109 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
     });
 
     await run('preprocess_wrl.py', [source, staticWrl], 1);
-    await run('inventory_wrl.py', [staticWrl, inventory], 2);
-    await run('build_hierarchy.py', [inventory, hierarchy], 3);
-    await run('build_geometry_catalogue.py', [inventory, catalogue], 4);
+
+    // Cross-source topic metadata reuse.
+    // Reuse only when both topic identity and preprocessed content match.
+    const topicMatch = path.basename(source).match(/(TOPIC_\d+)/i);
+    const topicId = topicMatch ? topicMatch[1].toUpperCase() : null;
+
+    const preprocessedHash = createHash('sha256')
+      .update(await fs.readFile(staticWrl))
+      .digest('hex');
+
+    let reusedTopicMetadata = false;
+
+    if (topicId) {
+      const topicCandidates = await fs.readdir(workingRoot, {
+        withFileTypes: true
+      });
+
+      for (const entry of topicCandidates) {
+        if (!entry.isDirectory() || entry.name === path.basename(workspace)) {
+          continue;
+        }
+
+        const candidateWorkspace = path.join(workingRoot, entry.name);
+        const candidateExports = path.join(candidateWorkspace, 'exports');
+
+        try {
+          const candidateInfo = JSON.parse(await fs.readFile(
+            path.join(candidateWorkspace, 'workspace.json'), 'utf8'
+          ));
+
+          const candidateSource = candidateInfo.sourcePath;
+          if (typeof candidateSource !== 'string') continue;
+
+          const candidateTopicMatch =
+            path.basename(candidateSource).match(/(TOPIC_\d+)/i);
+          const candidateTopicId = candidateInfo.topicId ||
+            (candidateTopicMatch
+              ? candidateTopicMatch[1].toUpperCase()
+              : null);
+
+          if (candidateTopicId !== topicId) continue;
+
+          const candidateStaticName =
+            `${path.basename(candidateSource, path.extname(candidateSource))}.static.wrl`;
+          const candidateStatic = path.join(
+            candidateWorkspace, candidateStaticName
+          );
+
+          const candidateHash = createHash('sha256')
+            .update(await fs.readFile(candidateStatic))
+            .digest('hex');
+
+          if (candidateHash !== preprocessedHash) continue;
+
+          const metadataFiles = [
+            'component_inventory.json',
+            'component_hierarchy.json',
+            'geometry_catalogue.json'
+          ];
+
+          // Confirm all three files are present and valid JSON before reuse.
+          for (const filename of metadataFiles) {
+            const data = await fs.readFile(
+              path.join(candidateExports, filename), 'utf8'
+            );
+            JSON.parse(data);
+          }
+
+          for (const filename of metadataFiles) {
+            await fs.copyFile(
+              path.join(candidateExports, filename),
+              path.join(exportsDir, filename)
+            );
+          }
+
+          reusedTopicMetadata = true;
+          console.log(
+            `Reused metadata for ${topicId} from ${candidateWorkspace}`
+          );
+          break;
+        } catch {
+          // Ignore incomplete or unreadable candidate workspaces.
+        }
+      }
+    }
+
+    if (reusedTopicMetadata) {
+      for (const stageIndex of [2, 3, 4]) {
+        sendProgress({
+          type: 'stage-complete',
+          status: 'metadata-cache-hit',
+          stageIndex,
+          stageCount,
+          stageName: stageNames[stageIndex - 1],
+          percent: (stageIndex / stageCount) * 100,
+          ...progressDetails()
+        });
+      }
+    } else {
+      await run('inventory_wrl.py', [staticWrl, inventory], 2);
+      await run('build_hierarchy.py', [inventory, hierarchy], 3);
+      await run('build_geometry_catalogue.py', [inventory, catalogue], 4);
+    }
 
     const inventoryData = JSON.parse(
       await fs.readFile(inventory, 'utf8')
@@ -1046,7 +1246,9 @@ ipcMain.handle('process-wrl', async (event, sourcePath) => {
       sourceHash,
       sourcePath: source,
       sourceSize: sourceStat.size,
-      sourceMtimeMs: sourceStat.mtimeMs
+      sourceMtimeMs: sourceStat.mtimeMs,
+      topicId,
+      preprocessedHash
     };
 
     await fs.writeFile(
@@ -1105,13 +1307,13 @@ ipcMain.handle('extract-oil-pan', async (_event, sourcePath) => {
 
   await fs.mkdir(path.dirname(objPath), { recursive: true });
 
-  await execFileAsync('python3', [
+  await execFileAsync(getPythonExecutable(), [
     path.join(getBackendDirectory(), 'preprocess_wrl.py'),
     sourcePath,
     staticPath
   ]);
 
-  await execFileAsync('python3', [
+  await execFileAsync(getPythonExecutable(), [
     path.join(getBackendDirectory(), 'export_oil_pan.py'),
     staticPath,
     objPath
@@ -1256,6 +1458,30 @@ const EXPLORER_DIRECTORY_SETTINGS = {
   }
 };
 
+async function selectGrennyLibraryDirectory() {
+  const settings = await readExplorerSettings();
+  const options = {
+    title: 'Select Grenny Workbench Library Root (contains wbfiles and wbcache)',
+    properties: ['openDirectory']
+  };
+
+  if (settings.grennyLibraryRoot) {
+    options.defaultPath = settings.grennyLibraryRoot;
+  }
+
+  const result = await dialog.showOpenDialog(mainWindow, options);
+  if (result.canceled || !result.filePaths.length) return null;
+
+  const selectedPath = path.resolve(result.filePaths[0]);
+
+  // Validate the library before persisting it.
+  await runGrennyCache(['publications'], selectedPath);
+
+  settings.grennyLibraryRoot = selectedPath;
+  await saveExplorerSettings(settings);
+  return selectedPath;
+}
+
 async function selectExplorerDirectory(settingKey) {
   const definition = EXPLORER_DIRECTORY_SETTINGS[settingKey];
 
@@ -1300,12 +1526,17 @@ ipcMain.handle('get-explorer-settings', async () => {
   return {
     sourceDirectory: settings.sourceDirectory || null,
     workingDirectory: settings.workingDirectory || null,
-    outputDirectory: settings.outputDirectory || null
+    outputDirectory: settings.outputDirectory || null,
+    grennyLibraryRoot: settings.grennyLibraryRoot || null
   };
 });
 
 ipcMain.handle('select-explorer-directory', async (_event, settingKey) => {
   return selectExplorerDirectory(settingKey);
+});
+
+ipcMain.handle('select-grenny-library', async () => {
+  return selectGrennyLibraryDirectory();
 });
 
 // Retain the existing handlers until the new setup interface replaces them.

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -11,6 +10,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
+
+from .file_lock import exclusive_file_lock
 
 
 SCHEMA_VERSION = 1
@@ -185,11 +186,8 @@ class JobStore:
     def _locked(self) -> Iterator[None]:
         self.job_dir.mkdir(parents=True, exist_ok=True)
         with self.lock_path.open("a+") as lock:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-            try:
+            with exclusive_file_lock(lock):
                 yield
-            finally:
-                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
     def read(self) -> dict:
         with self._locked():

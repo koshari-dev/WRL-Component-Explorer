@@ -1,13 +1,14 @@
 {
   "name": "wrl-component-explorer",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Cortona3D WRL component extraction and measurement",
   "private": true,
   "type": "module",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --linux AppImage"
+    "dist": "electron-builder --linux AppImage",
+    "dist:win": "electron-builder --win zip --x64"
   },
   "dependencies": {
     "three": "^0.180.0"
@@ -37,6 +38,10 @@
           "!**/__pycache__/**",
           "!**/*.pyc"
         ]
+      },
+      {
+        "from": "resources/python-win",
+        "to": "python"
       }
     ],
     "linux": {
@@ -44,6 +49,17 @@
         "AppImage"
       ],
       "category": "Graphics",
+      "artifactName": "${name}-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "${name}-${version}-${arch}.${ext}"
     }
   }

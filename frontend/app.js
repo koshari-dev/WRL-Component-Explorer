@@ -184,6 +184,14 @@ document.getElementById('resetView').addEventListener('click', () => {
   updateAxesOrigin();
 });
 
+const gridToggleButton = document.getElementById('toggleGrid');
+
+gridToggleButton.addEventListener('click', () => {
+  grid.visible = !grid.visible;
+  gridToggleButton.textContent = grid.visible ? 'Grid: On' : 'Grid: Off';
+  gridToggleButton.setAttribute('aria-pressed', String(grid.visible));
+});
+
 function formatProgressElapsed(seconds) {
   const total = Math.max(0, Math.floor(seconds));
   const minutes = Math.floor(total / 60);
@@ -307,11 +315,195 @@ document.getElementById('openFile').addEventListener('click', async () => {
   }
 });
 
+
+// GRENNY WORKBENCH CACHE BROWSER
+const grennyOverlay = document.getElementById('grennyOverlay');
+const grennyPublication = document.getElementById('grennyPublication');
+const grennySearch = document.getElementById('grennySearch');
+const grennySearchButton = document.getElementById('grennySearchButton');
+const grennyStatus = document.getElementById('grennyStatus');
+const grennyResults = document.getElementById('grennyResults');
+const openGrennyButton = document.getElementById('openGrenny');
+const closeGrennyButton = document.getElementById('closeGrenny');
+const configureGrennyLibraryButton =
+  document.getElementById('configureGrennyLibrary');
+
+function formatGrennyBytes(bytes) {
+  return `${(bytes / 1048576).toFixed(2)} MB`;
+}
+
+function showGrennyStatus(message, error = false) {
+  grennyStatus.textContent = message;
+  grennyStatus.classList.toggle('complete', !error);
+}
+
+async function loadGrennyFiles() {
+  const folder = grennyPublication.value;
+  if (!folder) return;
+
+  grennySearchButton.disabled = true;
+  grennyResults.replaceChildren();
+  showGrennyStatus('Reading cached WRL files...');
+
+  try {
+    const files = await window.wrlExplorer.getGrennyFiles({
+      folder,
+      search: grennySearch.value.trim(),
+      limit: 200
+    });
+
+    if (!files.length) {
+      grennyResults.innerHTML =
+        '<div class="empty-message">No matching cached WRL/WRZ files</div>';
+      showGrennyStatus('No matching files found.');
+      return;
+    }
+
+    for (const file of files) {
+      const row = document.createElement('div');
+      row.className = 'grenny-file';
+
+      const info = document.createElement('div');
+      info.className = 'grenny-file-info';
+
+      const name = document.createElement('div');
+      name.className = 'grenny-file-name';
+      name.textContent = file.name;
+
+      const meta = document.createElement('div');
+      meta.className = 'grenny-file-meta';
+      meta.textContent =
+        `${formatGrennyBytes(file.bytes)} · ${file.last_modified}`;
+
+      info.append(name, meta);
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Load into Explorer';
+      button.addEventListener('click', () => loadGrennySelection(file, button));
+
+      row.append(info, button);
+      grennyResults.append(row);
+    }
+
+    showGrennyStatus(
+      `${files.length} cached file(s) shown. Maximum 200 per search.`
+    );
+  } catch (error) {
+    showGrennyStatus(`Grenny catalogue error: ${error.message}`, true);
+  } finally {
+    grennySearchButton.disabled = false;
+  }
+}
+
+async function loadGrennySelection(file, selectedButton) {
+  const otherButtons = grennyResults.querySelectorAll('button');
+  otherButtons.forEach(button => button.disabled = true);
+  selectedButton.textContent = 'Staging...';
+
+  const status = document.getElementById('viewportStatus');
+  const sourceInfo = document.getElementById('sourceInfo');
+
+  openGrennyButton.disabled = true;
+  document.getElementById('openFile').disabled = true;
+
+  try {
+    showGrennyStatus(`Copying ${file.name} into the local processing workspace...`);
+
+    const staged = await window.wrlExplorer.stageGrennyFile(file);
+
+    grennyOverlay.hidden = true;
+    document.getElementById('fileStatus').textContent = file.name;
+    sourceInfo.textContent =
+      `${file.name}\n` +
+      `Grenny publication: ${file.folder}\n` +
+      `Staged source: ${staged.path}\n` +
+      `Size: ${formatGrennyBytes(staged.bytes)}`;
+
+    status.textContent = 'Processing Grenny WRL and exporting component geometry...';
+
+    const result = await window.wrlExplorer.processWrl(staged.path, 'grenny');
+
+    sourceInfo.textContent =
+      `${file.name}\n` +
+      `Grenny publication: ${file.folder}\n` +
+      `Processing workspace: ${result.workspace}\n` +
+      `Published scene: ${result.exportsDirectory}\n` +
+      `Components: ${result.componentCount}\n` +
+      `Geometry resources: ${result.geometryCount}`;
+
+    status.textContent = 'WRL processing complete. Building component scene...';
+    await buildAndDisplayComponentScene();
+  } catch (error) {
+    status.textContent = 'Grenny WRL load failed: ' + error.message;
+    document.getElementById('wrlProgressStatus').textContent =
+      'Grenny WRL processing failed';
+    document.getElementById('wrlProgressItem').textContent = error.message;
+    console.error('Grenny WRL processing failed:', error);
+    showGrennyStatus(`Load failed: ${error.message}`, true);
+    grennyOverlay.hidden = false;
+  } finally {
+    openGrennyButton.disabled = false;
+    document.getElementById('openFile').disabled = false;
+    otherButtons.forEach(button => button.disabled = false);
+    selectedButton.textContent = 'Load into Explorer';
+    if (wrlProgressTimer) {
+      clearInterval(wrlProgressTimer);
+      wrlProgressTimer = null;
+    }
+  }
+}
+
+openGrennyButton.addEventListener('click', async () => {
+  grennyOverlay.hidden = false;
+  openGrennyButton.disabled = true;
+  grennyPublication.replaceChildren();
+  grennyPublication.add(new Option('Loading publications...', ''));
+
+  try {
+    const publications = await window.wrlExplorer.getGrennyPublications();
+    grennyPublication.replaceChildren();
+
+    for (const publication of publications) {
+      grennyPublication.add(new Option(publication, publication));
+    }
+
+    if (!publications.length) {
+      grennyPublication.add(new Option('No publications found', ''));
+      showGrennyStatus('No cached WRL/WRZ publications found.', true);
+    } else {
+      await loadGrennyFiles();
+    }
+  } catch (error) {
+    showGrennyStatus(`Unable to read Grenny cache: ${error.message}`, true);
+  } finally {
+    openGrennyButton.disabled = false;
+  }
+});
+
+grennyPublication.addEventListener('change', loadGrennyFiles);
+grennySearchButton.addEventListener('click', loadGrennyFiles);
+grennySearch.addEventListener('keydown', event => {
+  if (event.key === 'Enter') loadGrennyFiles();
+});
+configureGrennyLibraryButton.addEventListener('click', async () => {
+  grennyOverlay.hidden = true;
+  folderSetupOverlay.hidden = false;
+  await refreshExplorerSettings();
+});
+
+closeGrennyButton.addEventListener('click', () => {
+  grennyOverlay.hidden = true;
+});
+
+
 // INITIALISE THREE-FOLDER SETUP
 const folderSetupOverlay = document.getElementById('folderSetupOverlay');
 const openFolderSetupButton = document.getElementById('openFolderSetup');
 const closeFolderSetupButton = document.getElementById('closeFolderSetup');
 const folderSetupStatus = document.getElementById('folderSetupStatus');
+const grennyLibraryRootPath = document.getElementById('grennyLibraryRootPath');
+const selectGrennyLibraryButton = document.getElementById('selectGrennyLibrary');
 
 const folderSettingElements = {
   sourceDirectory: document.getElementById('sourceDirectoryPath'),
@@ -320,6 +512,10 @@ const folderSettingElements = {
 };
 
 function displayExplorerSettings(settings) {
+  grennyLibraryRootPath.textContent =
+    settings.grennyLibraryRoot || 'Not configured — optional';
+  grennyLibraryRootPath.title = settings.grennyLibraryRoot || '';
+
   for (const [key, element] of Object.entries(folderSettingElements)) {
     const directory = settings[key];
     element.textContent = directory || 'Not configured';
@@ -367,6 +563,29 @@ function showFolderSetup() {
 }
 
 openFolderSetupButton.addEventListener('click', showFolderSetup);
+
+selectGrennyLibraryButton.addEventListener('click', async () => {
+  selectGrennyLibraryButton.disabled = true;
+  folderSetupStatus.textContent =
+    'Choose the Grenny library root containing wbfiles and wbcache...';
+
+  try {
+    const selectedPath = await window.wrlExplorer.selectGrennyLibrary();
+    if (selectedPath) {
+      await refreshExplorerSettings();
+      folderSetupStatus.textContent =
+        'Grenny library validated and saved. Grenny remains optional.';
+    } else {
+      folderSetupStatus.textContent = 'Grenny library selection cancelled.';
+    }
+  } catch (error) {
+    console.error('Could not configure Grenny library:', error);
+    folderSetupStatus.textContent =
+      `Grenny library validation failed: ${error.message}`;
+  } finally {
+    selectGrennyLibraryButton.disabled = false;
+  }
+});
 
 closeFolderSetupButton.addEventListener('click', () => {
   if (!closeFolderSetupButton.disabled) {

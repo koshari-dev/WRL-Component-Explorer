@@ -722,3 +722,95 @@ button:hover {
     flex-direction: column;
   }
 }
+
+
+/* Grenny cache browser */
+.grenny-panel {
+  width: min(850px, 100%);
+}
+
+.grenny-panel > label {
+  display: block;
+  margin: 12px 0 6px;
+  color: #cbd6e0;
+  font-size: 13px;
+}
+
+.grenny-control {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  color: #e7edf3;
+  background: #151b23;
+  border: 1px solid #435365;
+  border-radius: 4px;
+}
+
+.grenny-search-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.grenny-search-row input {
+  flex: 1;
+}
+
+.grenny-results {
+  max-height: 42vh;
+  min-height: 100px;
+  overflow-y: auto;
+  margin-top: 12px;
+  border: 1px solid #394451;
+  border-radius: 4px;
+}
+
+.grenny-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 12px;
+  border-bottom: 1px solid #394451;
+}
+
+.grenny-file:last-child {
+  border-bottom: 0;
+}
+
+.grenny-file-info {
+  min-width: 0;
+}
+
+.grenny-file-name {
+  color: #e7edf3;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.grenny-file-meta {
+  margin-top: 4px;
+  color: #9eacba;
+  font-size: 11px;
+}
+
+.grenny-file button {
+  flex: 0 0 auto;
+}
+
+.grenny-file button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+@media (max-width: 650px) {
+  .grenny-search-row {
+    flex-direction: column;
+  }
+
+  .grenny-file {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

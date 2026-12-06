@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import fcntl
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from .checkpoint_manager import JobStore, utc_now
+from .file_lock import exclusive_file_lock
 
 
 class JobAlreadyRunning(RuntimeError):
@@ -22,20 +22,17 @@ def worker_lease(job_dir: Path):
     lock_path = job_dir / ".worker.lock"
 
     with lock_path.open("a+") as lock:
-        try:
-            fcntl.flock(
-                lock.fileno(),
-                fcntl.LOCK_EX | fcntl.LOCK_NB,
-            )
-        except BlockingIOError as error:
-            raise JobAlreadyRunning(
-                f"Another worker already owns job: {job_dir}"
-            ) from error
+        with ExitStack() as stack:
+            try:
+                stack.enter_context(
+                    exclusive_file_lock(lock, blocking=False)
+                )
+            except BlockingIOError as error:
+                raise JobAlreadyRunning(
+                    f"Another worker already owns job: {job_dir}"
+                ) from error
 
-        try:
             yield
-        finally:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
 class JobManager:
